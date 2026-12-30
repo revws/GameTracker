@@ -1,0 +1,7 @@
+{
+  "name": "gametracker",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Automatic Windows and Android gameplay tracker with local web dashboard, system tray, and optional Markdown vault sync."
+}

@@ -1,0 +1,12 @@
+data/
+release/
+android/build/
+android/*.jks
+installer/*.zip
+*.exe
+*.apk
+*.tmp
+*.log
+node_modules/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,797 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>GameTracker - Auto Gameplay Tracker</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --card: #131926;
+      --card-2: #192233;
+      --border: rgba(255,255,255,0.1);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #3b95e3;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.45;
+    }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 1.25rem; }
+    header {
+      display: flex; flex-wrap: wrap; gap: 1rem; align-items: center;
+      justify-content: space-between; margin-bottom: 1.25rem;
+    }
+    .brand h1 { margin: 0; font-size: 1.5rem; letter-spacing: -0.02em; }
+    .brand p { margin: 0.2rem 0 0; color: var(--muted); font-size: 0.88rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+    button, .btn {
+      background: var(--card-2); color: var(--text); border: 1px solid var(--border);
+      padding: 0.55rem 0.95rem; border-radius: 8px; cursor: pointer;
+      font-size: 0.86rem; font-weight: 600; text-decoration: none;
+      transition: 0.15s ease;
+    }
+    button:hover, .btn:hover { border-color: var(--accent); background: #1e293b; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { filter: brightness(1.1); }
+    button.danger { border-color: rgba(239,68,68,0.4); color: #fca5a5; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .now-playing {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem;
+      background: linear-gradient(135deg, rgba(16,185,129,0.14), rgba(59,149,227,0.12));
+      border: 1px solid rgba(16,185,129,0.35); border-radius: 12px;
+      padding: 0.9rem 1.2rem; margin-bottom: 1.25rem;
+    }
+    .now-playing.idle {
+      background: var(--card); border-color: var(--border);
+    }
+    .np-left { display: flex; align-items: center; gap: 0.8rem; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); }
+    .now-playing.idle .dot { background: var(--muted); box-shadow: none; }
+
+    .stats {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 0.85rem; margin-bottom: 1.25rem;
+    }
+    .stat {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 0.9rem 1rem;
+    }
+    .stat .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat .val { font-size: 1.4rem; font-weight: 700; margin-top: 0.25rem; }
+
+    .toolbar {
+      display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; justify-content: space-between;
+      margin-bottom: 1rem;
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .tab {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      padding: 0.4rem 0.75rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;
+    }
+    .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    input[type="text"], input[type="search"], input[type="number"], select {
+      background: var(--card); border: 1px solid var(--border); color: var(--text);
+      padding: 0.5rem 0.75rem; border-radius: 8px; font-size: 0.88rem;
+      color-scheme: dark; width: 100%;
+    }
+    .toolbar input[type="search"] { width: auto; min-width: 200px; }
+    .view-toggle { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .view-toggle button { border: 0; border-radius: 0; padding: 0.42rem 0.72rem; font-size: 0.8rem; background: var(--card); display: inline-flex; align-items: center; gap: 0.35rem; }
+    .view-toggle button.active { background: var(--accent); color: #fff; }
+    .list-view { display: flex; flex-direction: column; gap: 0.55rem; }
+    .list-row {
+      display: flex; align-items: center; gap: 0.85rem; flex-wrap: wrap;
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      padding: 0.55rem 0.85rem;
+    }
+    .list-thumb { width: 110px; height: 52px; object-fit: cover; border-radius: 6px; flex-shrink: 0; background: #0d121b; }
+    .list-thumb-fb {
+      width: 110px; height: 52px; border-radius: 6px; flex-shrink: 0;
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #1b2436, #0f1522); color: #93c5fd;
+      font-size: 0.65rem; font-weight: 700; text-align: center; padding: 4px;
+    }
+    .list-info { flex: 1; min-width: 180px; }
+    .list-actions { display: flex; gap: 0.45rem; align-items: center; margin-left: auto; }
+    .btn-star { border-color: rgba(245, 158, 11, 0.5); color: #fcd34d; }
+    .btn-star:hover { border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); }
+    .toggles { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; font-size: 0.84rem; color: var(--muted); }
+    .toggles label { display: inline-flex; align-items: center; gap: 0.4rem; cursor: pointer; }
+
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem;
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; display: flex; flex-direction: column;
+    }
+    .thumb {
+      width: 100%; aspect-ratio: 460/215; object-fit: cover; display: block; background: #0d121b;
+    }
+    .thumb-fallback {
+      width: 100%; aspect-ratio: 460/215; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #1b2436, #0f1522); color: #93c5fd;
+      font-weight: 700; font-size: 0.9rem; text-align: center; padding: 0.75rem;
+    }
+    .card-body { padding: 0.8rem; display: flex; flex-direction: column; gap: 0.45rem; flex: 1; }
+    .card-title { font-weight: 700; font-size: 0.98rem; }
+    .pills { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .pill {
+      font-size: 0.72rem; font-weight: 600; padding: 0.15rem 0.45rem; border-radius: 4px;
+      background: rgba(255,255,255,0.08); color: #cbd5e1;
+    }
+    .pill.rating { background: rgba(59,149,227,0.2); color: #7cc4fa; }
+    .pill.status { background: rgba(16,185,129,0.18); color: #6ee7b7; }
+    .pill.time { background: rgba(245,158,11,0.18); color: #fcd34d; }
+    .note { font-size: 0.8rem; color: var(--muted); margin: 0; }
+    .exe-list { font-size: 0.72rem; color: #64748b; word-break: break-all; }
+    .card-foot { margin-top: auto; padding-top: 0.4rem; display: flex; gap: 0.45rem; flex-wrap: wrap; }
+    .card-foot button, .card-foot a { padding: 0.3rem 0.6rem; font-size: 0.76rem; }
+
+    table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; overflow: hidden; }
+    th, td { text-align: left; padding: 0.65rem 0.85rem; border-bottom: 1px solid var(--border); font-size: 0.86rem; }
+    th { background: var(--card-2); color: var(--muted); font-weight: 600; }
+
+    dialog {
+      background: var(--card); color: var(--text); border: 1px solid var(--border);
+      border-radius: 12px; padding: 1.25rem; width: min(460px, 92vw);
+    }
+    dialog::backdrop { background: rgba(0,0,0,0.65); }
+    .field { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.75rem; }
+    .field label { font-size: 0.8rem; color: var(--muted); }
+    .modal-foot { display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; }
+    .toast {
+      position: fixed; bottom: 1rem; right: 1rem; background: #1e293b; border: 1px solid var(--accent);
+      color: #fff; padding: 0.65rem 1rem; border-radius: 8px; font-size: 0.85rem; display: none; z-index: 99;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>GameTracker</h1>
+      <p>Automatic Windows PC Gameplay Tracker &amp; Optional Git/Markdown Vault Sync</p>
+    </div>
+    <div class="actions">
+      <button id="scanBtn">Scan PC Games</button>
+      <button id="addBtn">+ Find / Add Any Game</button>
+      <button id="broadcastBtn">📢 Broadcast on Site</button>
+      <button id="pullBtn">Pull from Vercel/GitHub</button>
+      <button id="syncBtn" class="primary">2-Way Sync &amp; Push</button>
+      <button id="settingsBtn">⚙ Settings</button>
+      <a id="livePageLink" class="btn" href="#" target="_blank" rel="noopener">Open My Site ↗</a>
+      <a class="btn btn-star" href="https://github.com/revws/GameTracker" target="_blank" rel="noopener">⭐ Star on GitHub</a>
+    </div>
+  </header>
+
+  <div id="nowPlaying" class="now-playing idle">
+    <div class="np-left">
+      <span class="dot"></span>
+      <div>
+        <div id="npTitle" style="font-weight:700">Idle - Waiting for a game to launch</div>
+        <div id="npSub" style="font-size:0.82rem;color:var(--muted)">System tray monitors running games automatically every 5s</div>
+      </div>
+    </div>
+    <div id="npActions"></div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="label">Tracked Games</div><div class="val" id="statGames">0</div></div>
+    <div class="stat"><div class="label">Total Playtime</div><div class="val" id="statHours">0.0 hrs</div></div>
+    <div class="stat"><div class="label">Sessions Logged</div><div class="val" id="statSessions">0</div></div>
+    <div class="stat"><div class="label">Vault Sync</div><div class="val" id="statSync" style="font-size:1rem">Ready</div></div>
+  </div>
+
+  <div class="toolbar">
+    <div class="tabs" id="tabs"></div>
+    <div style="display:flex;gap:0.75rem;flex-wrap:wrap;align-items:center">
+      <div class="toggles">
+        <label><input type="checkbox" id="chkAutoSync" /> Auto-Sync Markdown</label>
+        <label><input type="checkbox" id="chkAutoPush" /> Auto-Push Git</label>
+      </div>
+      <div class="view-toggle" role="group" aria-label="View mode">
+        <button type="button" id="viewGridBtn" class="active" onclick="setViewMode('grid')"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.2"/></svg> Grid</button>
+        <button type="button" id="viewListBtn" onclick="setViewMode('list')"><svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="2.2" width="2.6" height="2.6" rx="0.8"/><rect x="5.5" y="2.5" width="9" height="2" rx="1"/><rect x="1.5" y="6.7" width="2.6" height="2.6" rx="0.8"/><rect x="5.5" y="7" width="9" height="2" rx="1"/><rect x="1.5" y="11.2" width="2.6" height="2.6" rx="0.8"/><rect x="5.5" y="11.5" width="9" height="2" rx="1"/></svg> List</button>
+      </div>
+      <input type="search" id="searchBox" placeholder="Search games..." />
+    </div>
+  </div>
+
+  <div id="mainView"></div>
+</div>
+
+<dialog id="editModal">
+  <form method="dialog" id="editForm">
+    <h3 id="modalTitle" style="margin-top:0">Edit Game</h3>
+    <input type="hidden" id="mId" />
+    <div class="field"><label>Title</label><input type="text" id="mTitle" required /></div>
+    <div class="field"><label>Section</label>
+      <select id="mSection">
+        <option value="active">Active Play Log</option>
+        <option value="favorite">Favorite Game</option>
+        <option value="completed">Completion Archive</option>
+        <option value="uninstalled">Uninstalled Log</option>
+        <option value="retired">Retired &amp; History Log</option>
+        <option value="planned">Planning to Play</option>
+      </select>
+    </div>
+    <div class="field"><label>Rating (e.g. 10/10)</label><input type="text" id="mRating" /></div>
+    <div class="field"><label>Status</label>
+      <select id="mStatus">
+        <option value="">None</option>
+        <option value="IN PROGRESS">IN PROGRESS</option>
+        <option value="FAVORITE">FAVORITE</option>
+        <option value="COMPLETED">COMPLETED</option>
+        <option value="PLANNED">PLANNED</option>
+        <option value="BACKLOG">BACKLOG</option>
+        <option value="UNINSTALLED">UNINSTALLED</option>
+        <option value="DROPPED">DROPPED</option>
+        <option value="RETIRED">RETIRED</option>
+      </select>
+    </div>
+    <div class="field"><label>Playtime (Hours, e.g. 12.5)</label><input type="number" step="0.1" min="0" id="mHours" /></div>
+    <div class="field"><label>Note / Reason</label><input type="text" id="mNote" /></div>
+    <div class="field"><label>Executable Names (comma-separated, e.g. sekiro.exe)</label><input type="text" id="mExes" /></div>
+    <div class="modal-foot">
+      <button type="button" id="mDelete" class="danger" style="margin-right:auto">Delete</button>
+      <button type="button" id="mCancel">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="findModal" style="width:min(760px, 95vw)">
+  <h3 style="margin-top:0">Find &amp; Add Any Game in the World</h3>
+  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:0.85rem">
+    <input type="search" id="globalSearchInput" placeholder="Search any game (e.g. GTA VI, Bloodborne, Hollow Knight, Cyberpunk)..." style="flex:1;min-width:220px" />
+    <select id="globalAddSection">
+      <option value="active">Add to: Active</option>
+      <option value="favorite">Add to: Favorites</option>
+      <option value="completed">Add to: Completed</option>
+      <option value="planned">Add to: Planning to Play</option>
+      <option value="uninstalled">Add to: Uninstalled</option>
+      <option value="retired">Add to: Retired</option>
+    </select>
+    <button type="button" id="globalSearchBtn" class="primary">Search</button>
+    <button type="button" id="manualCustomBtn">Manual Custom Entry</button>
+  </div>
+  <div id="globalSearchResults" style="max-height:55vh;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0.75rem"></div>
+  <div class="modal-foot"><button type="button" id="findCloseBtn">Close</button></div>
+</dialog>
+
+<dialog id="broadcastModal">
+  <form method="dialog" id="broadcastForm">
+    <h3 style="margin-top:0">📢 Broadcast Announcement on Site</h3>
+    <div class="field"><label>Message shown at the top of your public site</label><input type="text" id="bMsg" placeholder="e.g. Playing KOF XV tonight - drop game suggestions!" /></div>
+    <div class="field"><label>Banner Style</label>
+      <select id="bStyle">
+        <option value="info">📢 Broadcast (Blue)</option>
+        <option value="live">🟢 Live Update (Green)</option>
+        <option value="alert">⚡ Announcement (Amber)</option>
+      </select>
+    </div>
+    <div class="modal-foot">
+      <button type="button" id="bClear" class="danger" style="margin-right:auto">Clear Broadcast</button>
+      <button type="button" id="bCancel">Cancel</button>
+      <button type="submit" class="primary">Publish Broadcast</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="settingsModal">
+  <form method="dialog" id="settingsForm">
+    <h3 style="margin-top:0">GameTracker Settings</h3>
+    <div class="field"><label>Hugo / Markdown Git Repo Path (optional, for public site sync)</label><input type="text" id="sRepo" placeholder="C:\path\to\your-hugo-repo" /></div>
+    <div class="field"><label>Public Page URL (optional)</label><input type="text" id="sLiveUrl" placeholder="https://yoursite.com/my-games/" /></div>
+    <div class="field"><label>Comments GitHub Repo (owner/repo, optional)</label><input type="text" id="sCommentsRepo" placeholder="owner/repo" /></div>
+    <div class="field"><label>Extra Game Folders to Auto-Scan (comma-separated)</label><input type="text" id="sDirs" placeholder="D:\Games, E:\MyGames" /></div>
+    <div class="field"><label>Background Rescan Interval (minutes)</label><input type="number" min="1" id="sInterval" /></div>
+    <div class="modal-foot">
+      <button type="button" id="sCancel">Cancel</button>
+      <button type="submit" class="primary">Save Settings</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast"></div>
+
+<script>
+const TABS = [
+  ['all', 'All'],
+  ['active', 'Active'],
+  ['favorite', 'Favorites'],
+  ['completed', 'Completed'],
+  ['uninstalled', 'Uninstalled'],
+  ['retired', 'Retired'],
+  ['planned', 'Planned'],
+  ['sessions', 'Sessions'],
+  ['suggestions', 'Suggestions & Comments'],
+  ['ignored', 'Ignored Exes']
+];
+
+let state = null;
+let suggestionsCache = null;
+let currentTab = 'all';
+let search = '';
+let viewMode = localStorage.getItem('gametracker_view_mode') || 'grid';
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.style.display = 'none', 3200);
+}
+
+function fmtDur(sec) {
+  sec = Number(sec || 0);
+  if (sec < 60) return `${Math.round(sec)}s`;
+  if (sec < 3600) return `${Math.round(sec / 60)}m`;
+  return `${(sec / 3600).toFixed(1)}h`;
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts
+  });
+  return res.json();
+}
+
+async function refresh() {
+  state = await api('/api/state');
+  render();
+}
+
+function render() {
+  if (!state) return;
+  const visibleGames = state.games.filter(g => !g.ignored);
+  const totalSec = visibleGames.reduce((a, b) => a + (b.playtimeSeconds || 0), 0);
+
+  document.getElementById('statGames').textContent = visibleGames.length;
+  document.getElementById('statHours').textContent = `${(totalSec / 3600).toFixed(1)} hrs`;
+  document.getElementById('statSessions').textContent = state.sessions.length;
+  document.getElementById('statSync').textContent = state.syncStatus?.message || 'Ready';
+
+  document.getElementById('chkAutoSync').checked = !!state.config?.autoSyncVault;
+  document.getElementById('chkAutoPush').checked = !!state.config?.autoPushGit;
+  const liveLink = document.getElementById('livePageLink');
+  if (state.config?.livePageUrl) {
+    liveLink.href = state.config.livePageUrl;
+    liveLink.onclick = null;
+  } else {
+    liveLink.href = '#';
+    liveLink.onclick = e => { e.preventDefault(); document.getElementById('settingsBtn').click(); toast('Set your Public Page URL in Settings'); };
+  }
+  document.getElementById('viewGridBtn').classList.toggle('active', viewMode === 'grid');
+  document.getElementById('viewListBtn').classList.toggle('active', viewMode === 'list');
+
+  const np = document.getElementById('nowPlaying');
+  const npTitle = document.getElementById('npTitle');
+  const npSub = document.getElementById('npSub');
+  const npAct = document.getElementById('npActions');
+  if (state.activeSession) {
+    np.classList.remove('idle');
+    npTitle.textContent = `Playing Now: ${state.activeSession.title}`;
+    npSub.textContent = `Process: ${state.activeSession.exeName} • Session: ${fmtDur(state.activeSession.accumulatedSeconds)}`;
+    npAct.innerHTML = `<button class="danger" onclick="ignoreExe('${esc(state.activeSession.exeName)}')">Ignore ${esc(state.activeSession.exeName)}</button>`;
+  } else {
+    np.classList.add('idle');
+    npTitle.textContent = 'Idle - Waiting for a game to launch';
+    npSub.textContent = 'Tray daemon watches Steam, Desktop & running game processes every 5s';
+    npAct.innerHTML = '';
+  }
+
+  document.getElementById('tabs').innerHTML = TABS.map(([id, label]) =>
+    `<button class="tab ${currentTab === id ? 'active' : ''}" onclick="setTab('${id}')">${label}</button>`
+  ).join('');
+
+  const main = document.getElementById('mainView');
+  if (currentTab === 'sessions') {
+    if (!state.sessions.length) {
+      main.innerHTML = '<p style="color:var(--muted)">No sessions logged yet. Launch any game and play for 10+ seconds to log a session automatically.</p>';
+      return;
+    }
+    main.innerHTML = `<table><thead><tr><th>Game</th><th>Process</th><th>Duration</th><th>Ended</th></tr></thead><tbody>` +
+      state.sessions.map(s => `<tr><td><strong>${esc(s.title)}</strong></td><td><code>${esc(s.exeName)}</code></td><td>${fmtDur(s.durationSeconds)}</td><td>${new Date(s.endedAt).toLocaleString()}</td></tr>`).join('') +
+      `</tbody></table>`;
+    return;
+  }
+
+  if (currentTab === 'suggestions') {
+    if (!suggestionsCache) {
+      main.innerHTML = '<p style="color:var(--muted)">Loading GitHub comments &amp; suggestions...</p>';
+      loadSuggestions();
+      return;
+    }
+    if (suggestionsCache.configured === false) {
+      main.innerHTML = '<div class="list-row"><div class="list-info"><div class="card-title">Comments repo not set yet</div><div class="note">Open Settings and add your Comments GitHub Repo (owner/repo) to moderate and delete site comments here.</div></div><div class="list-actions"><button class="primary" onclick="document.getElementById(\'settingsBtn\').click()">Open Settings</button></div></div>';
+      return;
+    }
+    const issues = suggestionsCache.issues || [];
+    const comments = suggestionsCache.comments || [];
+    main.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.85rem;flex-wrap:wrap;gap:0.5rem">
+        <h3 style="margin:0">🎮 Game Suggestions (${issues.length}) &amp; Comments (${comments.length})</h3>
+        <div style="display:flex;gap:0.5rem">
+          <button onclick="loadSuggestions()">↻ Refresh</button>
+        </div>
+      </div>
+      <div class="list-view" style="margin-bottom:1.5rem">
+        ${issues.length ? issues.map(it => {
+          const clean = (it.title || '').replace(/^Game Suggestion:\s*/i, '');
+          return `<div class="list-row">
+            ${it.user?.avatar_url ? `<img src="${esc(it.user.avatar_url)}" width="36" height="36" style="border-radius:50%" />` : ''}
+            <div class="list-info">
+              <div class="card-title">${esc(clean)}</div>
+              <div class="note">@${esc(it.user?.login || 'user')} • ${new Date(it.created_at).toLocaleString()}</div>
+              ${it.body ? `<div class="note" style="margin-top:0.2rem">${esc(it.body.slice(0, 180))}</div>` : ''}
+            </div>
+            <div class="list-actions">
+              <button class="primary" onclick="quickAddSuggested('${esc(clean)}')">+ Add Game</button>
+              <a class="btn" href="${esc(it.html_url)}" target="_blank" rel="noopener">View ↗</a>
+              <button class="danger" onclick="moderateGitHub('issue', ${it.number})">Remove</button>
+            </div>
+          </div>`;
+        }).join('') : '<p style="color:var(--muted)">No open game suggestions yet.</p>'}
+      </div>
+      <h3 style="margin:0 0 0.75rem">💬 Site Comments &amp; Game Suggestions (${comments.length})</h3>
+      <div class="list-view">
+        ${comments.length ? comments.map(c => {
+          const raw = String(c.body || '').replace(/\r/g, '');
+          const nameM = raw.match(/^\*\*Name:\*\*\s*(.+)$/im);
+          const gameM = raw.match(/^\*\*Suggested Game:\*\*\s*(.+)$/im);
+          const displayName = nameM ? nameM[1].trim() : ('@' + (c.user?.login || 'user'));
+          const suggestedTitle = gameM ? gameM[1].trim() : '';
+          const cleanBody = raw.replace(/^\*\*(Name|Suggested Game):\*\*.*$/gim, '').trim();
+          return `
+          <div class="list-row">
+            ${c.user?.avatar_url ? `<img src="${esc(c.user.avatar_url)}" width="36" height="36" style="border-radius:50%" />` : ''}
+            <div class="list-info">
+              <div class="card-title">${esc(displayName)} ${suggestedTitle ? `<span class="pill rating">🎮 ${esc(suggestedTitle)}</span>` : ''}</div>
+              ${cleanBody ? `<div class="note">${esc(cleanBody.slice(0, 240))}</div>` : ''}
+              <div class="exe-list">${new Date(c.created_at).toLocaleString()}</div>
+            </div>
+            <div class="list-actions">
+              ${suggestedTitle ? `<button class="primary" onclick="quickAddSuggested('${esc(suggestedTitle)}')">+ Add Game</button>` : ''}
+              <a class="btn" href="${esc(c.html_url)}" target="_blank" rel="noopener">View ↗</a>
+              <button class="danger" onclick="moderateGitHub('comment', ${c.id})">Delete Comment</button>
+            </div>
+          </div>`;
+        }).join('') : '<p style="color:var(--muted)">No site comments or game suggestions yet.</p>'}
+      </div>
+    `;
+    return;
+  }
+
+  if (currentTab === 'ignored') {
+    const list = (state.config?.ignoredProcesses || []).filter(x => !search || x.includes(search));
+    main.innerHTML = `<table><thead><tr><th>Ignored Process (.exe)</th><th>Action</th></tr></thead><tbody>` +
+      list.map(exe => `<tr><td><code>${esc(exe)}</code></td><td><button onclick="unignoreExe('${esc(exe)}')">Unignore</button></td></tr>`).join('') +
+      `</tbody></table>`;
+    return;
+  }
+
+  let items = visibleGames;
+  if (currentTab !== 'all') items = items.filter(g => g.section === currentTab);
+  if (search) items = items.filter(g => g.title.toLowerCase().includes(search));
+
+  if (viewMode === 'list') {
+    main.innerHTML = `<div class="list-view">` + items.map(g => {
+      const thumb = g.headerImage
+        ? `<img class="list-thumb" src="${esc(g.headerImage)}" alt="${esc(g.title)}" loading="lazy" />`
+        : `<div class="list-thumb-fb">${esc(g.fallbackLabel || g.title)}</div>`;
+      const pt = g.playtimeSeconds >= 60 ? `<span class="pill time">${fmtDur(g.playtimeSeconds)}</span>` : '';
+      return `<div class="list-row">${thumb}<div class="list-info"><div class="card-title">${esc(g.title)}</div><div class="pills" style="margin-top:0.25rem"><span class="pill">${esc(g.section)}</span>${g.rating ? `<span class="pill rating">${esc(g.rating)}</span>` : ''}${g.status ? `<span class="pill status">${esc(g.status)}</span>` : ''}${pt}</div></div><div class="list-actions"><button onclick="openEdit('${esc(g.id)}')">Edit</button>${g.storeUrl ? `<a class="btn" href="${esc(g.storeUrl)}" target="_blank" rel="noopener">Store ↗</a>` : ''}</div></div>`;
+    }).join('') + `</div>`;
+    return;
+  }
+
+  main.innerHTML = `<div class="grid">` + items.map(g => {
+    const thumb = g.headerImage
+      ? `<img class="thumb" src="${esc(g.headerImage)}" alt="${esc(g.title)}" loading="lazy" />`
+      : `<div class="thumb-fallback">${esc(g.fallbackLabel || g.title)}</div>`;
+    const pt = g.playtimeSeconds >= 60 ? `<span class="pill time">${fmtDur(g.playtimeSeconds)}</span>` : '';
+    const last = g.lastPlayedAt ? `Last: ${new Date(g.lastPlayedAt).toLocaleDateString()}` : '';
+    return `<div class="card">${thumb}<div class="card-body">
+      <div class="card-title">${esc(g.title)}</div>
+      <div class="pills">
+        <span class="pill">${esc(g.section)}</span>
+        ${g.rating ? `<span class="pill rating">${esc(g.rating)}</span>` : ''}
+        ${g.status ? `<span class="pill status">${esc(g.status)}</span>` : ''}
+        ${pt}
+      </div>
+      ${g.note ? `<p class="note">${esc(g.note)}</p>` : ''}
+      ${(g.exeNames?.length || last) ? `<div class="exe-list">${esc((g.exeNames || []).slice(0,3).join(', '))}${last ? ' • ' + esc(last) : ''}</div>` : ''}
+      <div class="card-foot">
+        <button onclick="openEdit('${esc(g.id)}')">Edit</button>
+        ${g.storeUrl ? `<a class="btn" href="${esc(g.storeUrl)}" target="_blank" rel="noopener">Store ↗</a>` : ''}
+      </div>
+    </div></div>`;
+  }).join('') + `</div>`;
+}
+
+window.setTab = id => {
+  currentTab = id;
+  if (id === 'suggestions') loadSuggestions();
+  render();
+};
+window.loadSuggestions = async () => {
+  suggestionsCache = await api('/api/suggestions');
+  render();
+};
+window.quickAddSuggested = title => {
+  document.getElementById('addBtn').click();
+  document.getElementById('globalSearchInput').value = title;
+  runGlobalSearch();
+};
+window.moderateGitHub = async (type, idOrNum) => {
+  const payload = type === 'comment' ? { type: 'comment', id: idOrNum } : { type: 'issue', number: idOrNum };
+  const res = await api('/api/suggestions/moderate', { method: 'POST', body: JSON.stringify(payload) });
+  toast(res.message || res.error || 'Updated');
+  loadSuggestions();
+};
+
+const broadcastModal = document.getElementById('broadcastModal');
+document.getElementById('broadcastBtn').onclick = () => {
+  const b = state?.broadcast || {};
+  document.getElementById('bMsg').value = b.message || '';
+  document.getElementById('bStyle').value = b.style || 'info';
+  broadcastModal.showModal();
+};
+document.getElementById('bCancel').onclick = () => broadcastModal.close();
+document.getElementById('bClear').onclick = async () => {
+  toast('Clearing broadcast...');
+  const res = await api('/api/broadcast', { method: 'POST', body: JSON.stringify({ active: false, message: '' }) });
+  broadcastModal.close();
+  toast(res.message || res.error || 'Broadcast cleared');
+  refresh();
+};
+document.getElementById('broadcastForm').onsubmit = async e => {
+  e.preventDefault();
+  toast('Publishing broadcast to live site...');
+  const res = await api('/api/broadcast', {
+    method: 'POST',
+    body: JSON.stringify({
+      active: true,
+      message: document.getElementById('bMsg').value,
+      style: document.getElementById('bStyle').value
+    })
+  });
+  broadcastModal.close();
+  toast(res.message || res.error || 'Broadcast updated');
+  refresh();
+};
+window.setViewMode = mode => {
+  viewMode = mode === 'list' ? 'list' : 'grid';
+  localStorage.setItem('gametracker_view_mode', viewMode);
+  render();
+};
+
+window.ignoreExe = async exe => {
+  await api('/api/ignore', { method: 'POST', body: JSON.stringify({ exeName: exe }) });
+  toast(`Ignored ${exe}`);
+  refresh();
+};
+
+window.unignoreExe = async exe => {
+  await api('/api/unignore', { method: 'POST', body: JSON.stringify({ exeName: exe }) });
+  toast(`Unignored ${exe}`);
+  refresh();
+};
+
+const modal = document.getElementById('editModal');
+window.openEdit = id => {
+  const g = state.games.find(x => x.id === id);
+  if (!g) return;
+  document.getElementById('modalTitle').textContent = 'Edit Game';
+  document.getElementById('mId').value = g.id;
+  document.getElementById('mTitle').value = g.title;
+  document.getElementById('mSection').value = g.section;
+  document.getElementById('mRating').value = g.rating || '';
+  const statusSel = document.getElementById('mStatus');
+  const stVal = g.status || '';
+  if (stVal && ![...statusSel.options].some(o => o.value === stVal)) {
+    const opt = document.createElement('option');
+    opt.value = stVal;
+    opt.textContent = stVal;
+    statusSel.appendChild(opt);
+  }
+  statusSel.value = stVal;
+  document.getElementById('mHours').value = g.playtimeSeconds ? (g.playtimeSeconds / 3600).toFixed(1) : '0';
+  document.getElementById('mNote').value = g.note || '';
+  document.getElementById('mExes').value = (g.exeNames || []).join(', ');
+  document.getElementById('mDelete').style.display = 'inline-block';
+  modal.showModal();
+};
+
+const findModal = document.getElementById('findModal');
+document.getElementById('addBtn').onclick = () => {
+  document.getElementById('globalSearchInput').value = '';
+  document.getElementById('globalSearchResults').innerHTML = '<p style="color:var(--muted);grid-column:1/-1">Type any game title above and click Search (Steam worldwide + global game catalog).</p>';
+  findModal.showModal();
+  setTimeout(() => document.getElementById('globalSearchInput').focus(), 50);
+};
+document.getElementById('findCloseBtn').onclick = () => findModal.close();
+document.getElementById('manualCustomBtn').onclick = () => {
+  findModal.close();
+  document.getElementById('modalTitle').textContent = 'Add Custom Game';
+  document.getElementById('mId').value = '';
+  document.getElementById('mTitle').value = document.getElementById('globalSearchInput').value || '';
+  document.getElementById('mSection').value = document.getElementById('globalAddSection').value || 'active';
+  document.getElementById('mRating').value = '';
+  document.getElementById('mStatus').value = 'IN PROGRESS';
+  document.getElementById('mHours').value = '0';
+  document.getElementById('mNote').value = '';
+  document.getElementById('mExes').value = '';
+  document.getElementById('mDelete').style.display = 'none';
+  modal.showModal();
+};
+
+async function runGlobalSearch() {
+  const q = document.getElementById('globalSearchInput').value.trim();
+  if (!q) return;
+  const box = document.getElementById('globalSearchResults');
+  box.innerHTML = '<p style="color:var(--muted);grid-column:1/-1">Searching global catalogs...</p>';
+  const res = await api(`/api/search?q=${encodeURIComponent(q)}`);
+  const list = res.results || [];
+  if (!list.length) {
+    box.innerHTML = '<p style="color:var(--muted);grid-column:1/-1">No matches found. Click "Manual Custom Entry" to add it manually.</p>';
+    return;
+  }
+  window._searchResults = list;
+  box.innerHTML = list.map((item, idx) => `
+    <div class="card">
+      ${item.headerImage ? `<img class="thumb" src="${esc(item.headerImage)}" onerror="this.src='${esc(item.fallbackThumb)}'" />` : `<div class="thumb-fallback">${esc(item.title)}</div>`}
+      <div class="card-body">
+        <div class="card-title" style="font-size:0.88rem">${esc(item.title)}</div>
+        <div class="pills"><span class="pill">${esc(item.source)}</span></div>
+        <div class="card-foot">
+          <button type="button" class="primary" onclick="addFromSearch(${idx})">+ Add</button>
+          ${item.storeUrl ? `<a class="btn" href="${esc(item.storeUrl)}" target="_blank" rel="noopener">View ↗</a>` : ''}
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+document.getElementById('globalSearchBtn').onclick = runGlobalSearch;
+document.getElementById('globalSearchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); runGlobalSearch(); }
+});
+window.addFromSearch = async idx => {
+  const item = (window._searchResults || [])[idx];
+  if (!item) return;
+  const sec = document.getElementById('globalAddSection').value;
+  await api('/api/games', {
+    method: 'POST',
+    body: JSON.stringify({
+      title: item.title,
+      steamAppId: item.steamAppId,
+      headerImage: item.headerImage || item.fallbackThumb,
+      storeUrl: item.storeUrl,
+      section: sec,
+      status: sec === 'completed' ? 'COMPLETED' : (sec === 'planned' ? 'BACKLOG' : (sec === 'favorite' ? 'FAVORITE' : 'IN PROGRESS'))
+    })
+  });
+  toast(`Added "${item.title}" to ${sec}`);
+  refresh();
+};
+
+const settingsModal = document.getElementById('settingsModal');
+document.getElementById('settingsBtn').onclick = () => {
+  const c = state?.config || {};
+  document.getElementById('sRepo').value = c.vaultRepo || '';
+  document.getElementById('sLiveUrl').value = c.livePageUrl || '';
+  document.getElementById('sCommentsRepo').value = c.commentsRepo || '';
+  document.getElementById('sDirs').value = (c.customScanDirs || []).join(', ');
+  document.getElementById('sInterval').value = c.scanIntervalMinutes || 5;
+  settingsModal.showModal();
+};
+document.getElementById('sCancel').onclick = () => settingsModal.close();
+document.getElementById('settingsForm').onsubmit = async e => {
+  e.preventDefault();
+  await api('/api/config', {
+    method: 'PATCH',
+    body: JSON.stringify({
+      vaultRepo: document.getElementById('sRepo').value,
+      livePageUrl: document.getElementById('sLiveUrl').value,
+      commentsRepo: document.getElementById('sCommentsRepo').value,
+      customScanDirs: document.getElementById('sDirs').value,
+      scanIntervalMinutes: Number(document.getElementById('sInterval').value || 5)
+    })
+  });
+  settingsModal.close();
+  toast('Settings saved');
+  refresh();
+};
+
+document.getElementById('mCancel').onclick = () => modal.close();
+
+document.getElementById('mDelete').onclick = async () => {
+  const id = document.getElementById('mId').value;
+  if (!id) return;
+  await api(`/api/games/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  modal.close();
+  toast('Game deleted');
+  refresh();
+};
+
+document.getElementById('editForm').onsubmit = async e => {
+  e.preventDefault();
+  const id = document.getElementById('mId').value;
+  const payload = {
+    title: document.getElementById('mTitle').value,
+    section: document.getElementById('mSection').value,
+    rating: document.getElementById('mRating').value,
+    status: document.getElementById('mStatus').value,
+    playtimeHours: document.getElementById('mHours').value,
+    note: document.getElementById('mNote').value,
+    exeNames: document.getElementById('mExes').value
+  };
+  if (id) {
+    await api(`/api/games/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+    toast('Game updated');
+  } else {
+    await api('/api/games', { method: 'POST', body: JSON.stringify(payload) });
+    toast('Game added');
+  }
+  modal.close();
+  refresh();
+};
+
+document.getElementById('scanBtn').onclick = async () => {
+  toast('Scanning Steam libraries & Desktop...');
+  const res = await api('/api/scan', { method: 'POST' });
+  toast(`Scan done: +${res.added || 0} new, ${res.updated || 0} updated`);
+  refresh();
+};
+
+document.getElementById('pullBtn').onclick = async () => {
+  toast('Pulling from Vercel / GitHub...');
+  const res = await api('/api/pull', { method: 'POST' });
+  toast(res.message || res.error || 'Pull complete');
+  refresh();
+};
+
+document.getElementById('syncBtn').onclick = async () => {
+  toast('Running 2-way sync to GitHub / Vercel...');
+  const res = await api('/api/sync', { method: 'POST' });
+  toast(res.message || res.error || 'Sync complete');
+  refresh();
+};
+
+document.getElementById('chkAutoSync').onchange = async e => {
+  await api('/api/config', { method: 'PATCH', body: JSON.stringify({ autoSyncVault: e.target.checked }) });
+  toast('Updated auto-sync setting');
+};
+
+document.getElementById('chkAutoPush').onchange = async e => {
+  await api('/api/config', { method: 'PATCH', body: JSON.stringify({ autoPushGit: e.target.checked }) });
+  toast('Updated auto-push setting');
+};
+
+document.getElementById('searchBox').oninput = e => {
+  search = e.target.value.trim().toLowerCase();
+  render();
+};
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,542 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+  <title>GameTracker Android</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --glass: rgba(255, 255, 255, 0.08);
+      --glass-strong: rgba(255, 255, 255, 0.14);
+      --border: rgba(255, 255, 255, 0.18);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #3b95e3;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 12px 12px 78px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 12% 10%, rgba(59, 149, 227, 0.3), transparent 45%),
+        radial-gradient(circle at 88% 18%, rgba(168, 85, 247, 0.25), transparent 45%),
+        radial-gradient(circle at 50% 90%, rgba(16, 185, 129, 0.2), transparent 45%),
+        var(--bg);
+      background-attachment: fixed;
+      min-height: 100vh;
+    }
+    .glass {
+      background: linear-gradient(135deg, rgba(255,255,255,0.13), rgba(255,255,255,0.04));
+      border: 1px solid var(--border);
+      border-top-color: rgba(255,255,255,0.38);
+      border-radius: 16px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.4);
+    }
+    header { padding: 14px; margin-bottom: 12px; }
+    header h1 { margin: 0; font-size: 1.25rem; display: flex; align-items: center; justify-content: space-between; }
+    header p { margin: 4px 0 10px; font-size: 0.8rem; color: var(--muted); }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    button, .btn {
+      border: 1px solid var(--border);
+      background: var(--glass);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button.primary { background: linear-gradient(135deg, #3b95e3, #6366f1); border-color: rgba(255,255,255,0.3); }
+    button.green { background: rgba(16, 185, 129, 0.24); border-color: rgba(16, 185, 129, 0.55); color: #a7f3d0; }
+    button.danger { background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+    .stat { padding: 10px; text-align: center; }
+    .stat .l { font-size: 0.68rem; color: var(--muted); text-transform: uppercase; }
+    .stat .v { font-size: 1.05rem; font-weight: 800; margin-top: 2px; }
+    .banner { padding: 11px 12px; margin-bottom: 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border-color: rgba(245,158,11,0.5); }
+    .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 10px; }
+    .tab { white-space: nowrap; padding: 6px 12px; font-size: 0.78rem; border-radius: 999px; }
+    .tab.active { background: var(--blue); border-color: var(--blue); }
+    .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+    input, select {
+      width: 100%; padding: 9px 11px; border-radius: 12px; font-size: 0.9rem;
+      background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border); color: var(--text);
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+    .list { display: flex; flex-direction: column; gap: 8px; }
+    .card { overflow: hidden; display: flex; flex-direction: column; }
+    .list .card { flex-direction: row; align-items: center; padding: 8px; gap: 10px; }
+    .thumb { width: 100%; aspect-ratio: 460/215; object-fit: cover; background: rgba(255,255,255,0.05); }
+    .list .thumb { width: 92px; height: 46px; border-radius: 8px; flex-shrink: 0; }
+    .fb { aspect-ratio: 460/215; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 0.78rem; text-align: center; padding: 8px; background: linear-gradient(135deg, rgba(59,149,227,0.22), rgba(99,102,241,0.2)); }
+    .list .fb { width: 92px; height: 46px; border-radius: 8px; flex-shrink: 0; font-size: 0.62rem; }
+    .cbody { padding: 9px; display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; }
+    .list .cbody { padding: 0; }
+    .ctitle { font-weight: 700; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pills { display: flex; flex-wrap: wrap; gap: 4px; }
+    .pill { font-size: 0.66rem; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(255,255,255,0.1); color: #e2e8f0; }
+    .pill.r { background: rgba(59,149,227,0.24); color: #93c5fd; }
+    .pill.s { background: rgba(16,185,129,0.24); color: #6ee7b7; }
+    .pill.t { background: rgba(245,158,11,0.24); color: #fcd34d; }
+    .cfoot { display: flex; gap: 5px; margin-top: auto; padding-top: 4px; }
+    .cfoot button { padding: 5px 9px; font-size: 0.72rem; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,0.82); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 99; }
+    .modal-bg.open { display: flex; }
+    .modal { width: 100%; max-width: 420px; padding: 16px; max-height: 90vh; overflow-y: auto; }
+    .field { margin-bottom: 9px; }
+    .field label { display: block; font-size: 0.74rem; color: var(--muted); margin-bottom: 3px; }
+    .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #1e293b; border: 1px solid var(--blue); padding: 8px 14px; border-radius: 999px; font-size: 0.8rem; display: none; z-index: 120; }
+  </style>
+</head>
+<body>
+  <header class="glass">
+    <h1><span>🎮 GameTracker</span><span style="font-size:0.74rem;color:#6ee7b7">Android v1.1.0</span></h1>
+    <p>Auto-scan phone games &amp; playtime • Search any game • Sync with PC or Live Vault</p>
+    <div class="btn-row">
+      <button class="primary" onclick="scanPhone()">Scan Phone</button>
+      <button onclick="openSearchModal()">+ Find / Add</button>
+      <button class="green" onclick="pullFromVault()">Sync Live Site</button>
+      <button onclick="pullFromPc()">Sync PC</button>
+    </div>
+  </header>
+
+  <div id="usageBanner" class="glass banner" style="display:none">
+    <div style="font-size:0.76rem">Enable <strong>Usage Access</strong> so GameTracker can read your Android gameplay hours automatically.</div>
+    <button class="primary" onclick="grantUsage()">Enable</button>
+  </div>
+
+  <div class="stats">
+    <div class="glass stat"><div class="l">Games</div><div class="v" id="stGames">0</div></div>
+    <div class="glass stat"><div class="l">Hours</div><div class="v" id="stHours">0.0h</div></div>
+    <div class="glass stat"><div class="l">Favorites</div><div class="v" id="stFavs">0</div></div>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="bar">
+    <input type="search" id="q" placeholder="Filter library..." oninput="render()" />
+    <button id="viewBtn" onclick="toggleView()" style="display:inline-flex;align-items:center;gap:4px">Grid</button>
+  </div>
+
+  <div id="listBox"></div>
+
+  <div class="modal-bg" id="editBg">
+    <div class="glass modal">
+      <h3 style="margin:0 0 10px" id="edTitle">Edit Game</h3>
+      <input type="hidden" id="edId" />
+      <div class="field"><label>Title</label><input type="text" id="edName" /></div>
+      <div class="field"><label>Section</label>
+        <select id="edSec">
+          <option value="active">Active Play Log</option>
+          <option value="favorite">Favorite Game</option>
+          <option value="completed">Completion Archive</option>
+          <option value="planned">Planning to Play</option>
+          <option value="uninstalled">Uninstalled Log</option>
+          <option value="retired">Retired</option>
+        </select>
+      </div>
+      <div class="field"><label>Status</label>
+        <select id="edStatus">
+          <option value="IN PROGRESS">IN PROGRESS</option>
+          <option value="FAVORITE">FAVORITE</option>
+          <option value="COMPLETED">COMPLETED</option>
+          <option value="PLANNED">PLANNED</option>
+          <option value="BACKLOG">BACKLOG</option>
+          <option value="UNINSTALLED">UNINSTALLED</option>
+          <option value="DROPPED">DROPPED</option>
+        </select>
+      </div>
+      <div class="field"><label>Rating (e.g. 9.5/10)</label><input type="text" id="edRating" /></div>
+      <div class="field"><label>Playtime (Hours)</label><input type="number" step="0.1" min="0" id="edHours" /></div>
+      <div class="field"><label>Note</label><input type="text" id="edNote" /></div>
+      <div class="btn-row" style="justify-content:flex-end;margin-top:12px">
+        <button class="danger" id="edDel" style="margin-right:auto" onclick="delGame()">Delete</button>
+        <button onclick="closeModal('editBg')">Cancel</button>
+        <button class="primary" onclick="saveEdit()">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="searchBg">
+    <div class="glass modal">
+      <h3 style="margin:0 0 8px">Find &amp; Add Any Game Worldwide</h3>
+      <div class="bar">
+        <input type="search" id="gQuery" placeholder="Search any game title..." />
+        <button class="primary" onclick="runSteamSearch()">Search</button>
+      </div>
+      <div id="gResults" class="list" style="margin-bottom:10px"></div>
+      <div class="btn-row" style="justify-content:flex-end">
+        <button onclick="openManual()">Manual Entry</button>
+        <button onclick="closeModal('searchBg')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const bridge = window.AndroidTracker || null;
+const httpCallbacks = new Map();
+window.__onAndroidHttp = (id, status, body) => {
+  const cb = httpCallbacks.get(id);
+  if (cb) { httpCallbacks.delete(id); cb({ status, body }); }
+};
+
+function nativeHttpGet(url) {
+  return new Promise(resolve => {
+    if (bridge && bridge.httpGetAsync) {
+      const id = 'r_' + Date.now() + '_' + Math.random().toString(36).slice(2);
+      httpCallbacks.set(id, resolve);
+      bridge.httpGetAsync(id, url);
+    } else {
+      fetch(url).then(async r => resolve({ status: r.status, body: await r.text() })).catch(e => resolve({ status: 0, body: e.message }));
+    }
+  });
+}
+
+let state = {
+  games: [],
+  config: {
+    liveVaultUrl: '',
+    pcServerUrl: ''
+  }
+};
+let curTab = 'all';
+let viewMode = 'grid';
+
+function loadAll() {
+  try {
+    const raw = bridge ? bridge.loadState() : localStorage.getItem('gt_android_state');
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (Array.isArray(p.games)) state.games = p.games;
+      if (p.config) state.config = { ...state.config, ...p.config };
+    }
+  } catch {}
+  try { viewMode = localStorage.getItem('gt_and_view') || 'grid'; } catch {}
+}
+
+function saveAll() {
+  const raw = JSON.stringify(state);
+  try {
+    if (bridge) bridge.saveState(raw);
+    localStorage.setItem('gt_android_state', raw);
+  } catch {}
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.display = 'block';
+  clearTimeout(window.__tt);
+  window.__tt = setTimeout(() => el.style.display = 'none', 2800);
+}
+
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function fmtHours(sec) {
+  const s = Number(sec || 0);
+  if (s >= 3600) return (s / 3600).toFixed(1) + 'h';
+  if (s >= 60) return Math.round(s / 60) + 'm';
+  return '0m';
+}
+
+function grantUsage() {
+  if (bridge) bridge.openUsageSettings();
+}
+
+function scanPhone() {
+  if (!bridge) { toast('Install APK on Android to scan phone games'); return; }
+  const hasPerm = bridge.hasUsagePermission();
+  document.getElementById('usageBanner').style.display = hasPerm ? 'none' : 'flex';
+  const raw = bridge.scanInstalledGames();
+  const list = JSON.parse(raw || '[]');
+  let added = 0, updated = 0;
+  for (const item of list) {
+    const existing = state.games.find(g => g.packageName === item.packageName || g.title.toLowerCase() === item.title.toLowerCase());
+    if (existing) {
+      existing.packageName = item.packageName;
+      if ((item.playtimeSeconds || 0) > (existing.playtimeSeconds || 0)) {
+        existing.playtimeSeconds = item.playtimeSeconds;
+        updated++;
+      }
+    } else {
+      state.games.unshift({
+        id: 'and-' + item.packageName,
+        title: item.title,
+        packageName: item.packageName,
+        platform: 'Android',
+        section: 'active',
+        status: 'IN PROGRESS',
+        rating: '',
+        playtimeSeconds: item.playtimeSeconds || 0,
+        headerImage: '',
+        storeUrl: 'https://play.google.com/store/apps/details?id=' + encodeURIComponent(item.packageName),
+        note: ''
+      });
+      added++;
+    }
+  }
+  saveAll();
+  render();
+  toast(`Scanned phone: +${added} games, ${updated} playtime updated`);
+}
+
+async function pullFromVault() {
+  const url = (state.config.liveVaultUrl || '').trim();
+  if (!url) { toast('Set Live Vault URL in Settings'); return; }
+  toast('Syncing from Live Vault...');
+  const res = await nativeHttpGet(url);
+  if (res.status !== 200 || !res.body) { toast('Failed to reach vault (' + res.status + ')'); return; }
+  const doc = new DOMParser().parseFromString(res.body, 'text/html');
+  const cards = doc.querySelectorAll('.game-card');
+  let imported = 0;
+  cards.forEach(c => {
+    const t = c.querySelector('.game-title a')?.textContent?.trim();
+    if (!t) return;
+    const img = c.querySelector('img.game-thumb')?.getAttribute('src') || '';
+    const href = c.querySelector('.game-store-btn')?.getAttribute('href') || '';
+    const rating = c.querySelector('.game-rating')?.textContent?.trim() || '';
+    const status = c.querySelector('.game-status')?.textContent?.trim() || 'IN PROGRESS';
+    const ptTxt = c.querySelector('.game-playtime')?.textContent?.trim() || '';
+    const hrM = ptTxt.match(/([\d.]+)\s*hrs?/i);
+    const minM = ptTxt.match(/([\d.]+)\s*m/i);
+    const sec = hrM ? Math.round(parseFloat(hrM[1]) * 3600) : (minM ? Math.round(parseFloat(minM[1]) * 60) : 0);
+
+    const ex = state.games.find(g => g.title.toLowerCase() === t.toLowerCase());
+    if (ex) {
+      if (img && !ex.headerImage) ex.headerImage = img;
+      if (sec > (ex.playtimeSeconds || 0)) ex.playtimeSeconds = sec;
+      if (rating && !ex.rating) ex.rating = rating;
+    } else {
+      const secMap = { 'FAVORITE': 'favorite', 'COMPLETED': 'completed', 'PLANNED': 'planned', 'BACKLOG': 'planned', 'UNINSTALLED': 'uninstalled', 'DROPPED': 'uninstalled' };
+      state.games.push({
+        id: 'vault-' + t.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        title: t,
+        platform: 'PC',
+        section: secMap[status.toUpperCase()] || 'active',
+        status,
+        rating,
+        playtimeSeconds: sec,
+        headerImage: img,
+        storeUrl: href,
+        note: ''
+      });
+      imported++;
+    }
+  });
+  saveAll();
+  render();
+  toast(`Synced Live Vault (+${imported} new games)`);
+}
+
+async function pullFromPc() {
+  const base = (state.config.pcServerUrl || '').replace(/\/+$/, '');
+  if (!base) { toast('Set PC GameTracker IP URL in Settings'); return; }
+  toast('Connecting to PC GameTracker...');
+  const res = await nativeHttpGet(base + '/api/state');
+  if (res.status !== 200) { toast('PC unreachable at ' + base); return; }
+  try {
+    const data = JSON.parse(res.body);
+    let added = 0;
+    for (const g of (data.games || [])) {
+      if (g.ignored) continue;
+      const ex = state.games.find(x => x.title.toLowerCase() === g.title.toLowerCase());
+      if (ex) {
+        if ((g.playtimeSeconds || 0) > (ex.playtimeSeconds || 0)) ex.playtimeSeconds = g.playtimeSeconds;
+        if (g.headerImage && !ex.headerImage) ex.headerImage = g.headerImage;
+      } else {
+        state.games.push(g);
+        added++;
+      }
+    }
+    saveAll();
+    render();
+    toast(`Synced with PC (+${added} games)`);
+  } catch { toast('Invalid PC server response'); }
+}
+
+async function runSteamSearch() {
+  const q = document.getElementById('gQuery').value.trim();
+  if (!q) return;
+  const box = document.getElementById('gResults');
+  box.innerHTML = '<p style="color:var(--muted);font-size:0.82rem">Searching...</p>';
+  const res = await nativeHttpGet('https://store.steampowered.com/api/storesearch/?term=' + encodeURIComponent(q) + '&l=english&cc=US');
+  if (res.status !== 200) { box.innerHTML = '<p style="color:#fca5a5">Search error.</p>'; return; }
+  const data = JSON.parse(res.body || '{}');
+  const items = (data.items || []).slice(0, 10);
+  if (!items.length) { box.innerHTML = '<p style="color:var(--muted)">No results. Try Manual Entry.</p>'; return; }
+  window._res = items;
+  box.innerHTML = items.map((it, i) => `
+    <div class="glass card" style="padding:8px;flex-direction:row;align-items:center;gap:8px">
+      <img src="https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${it.id}/header.jpg" style="width:78px;height:36px;object-fit:cover;border-radius:6px" />
+      <div style="flex:1;min-width:0"><div class="ctitle">${esc(it.name)}</div></div>
+      <button class="primary" onclick="addFound(${i})">+ Add</button>
+    </div>
+  `).join('');
+}
+
+function addFound(i) {
+  const it = (window._res || [])[i];
+  if (!it) return;
+  state.games.unshift({
+    id: 'st-' + it.id + '-' + Date.now().toString(36),
+    title: it.name,
+    platform: 'PC',
+    section: 'active',
+    status: 'IN PROGRESS',
+    rating: '',
+    playtimeSeconds: 0,
+    headerImage: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${it.id}/header.jpg`,
+    storeUrl: `https://store.steampowered.com/app/${it.id}/`,
+    note: ''
+  });
+  saveAll();
+  closeModal('searchBg');
+  render();
+  toast('Added ' + it.name);
+}
+
+function openSearchModal() {
+  document.getElementById('gQuery').value = '';
+  document.getElementById('gResults').innerHTML = '';
+  document.getElementById('searchBg').classList.add('open');
+}
+function openManual() {
+  closeModal('searchBg');
+  openEdit('');
+}
+function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+function openEdit(id) {
+  const g = state.games.find(x => x.id === id) || null;
+  document.getElementById('edTitle').textContent = g ? 'Edit Game' : 'Add Custom Game';
+  document.getElementById('edId').value = g ? g.id : '';
+  document.getElementById('edName').value = g ? g.title : (document.getElementById('gQuery').value || '');
+  document.getElementById('edSec').value = g ? g.section : 'active';
+  document.getElementById('edStatus').value = g ? (g.status || 'IN PROGRESS') : 'IN PROGRESS';
+  document.getElementById('edRating').value = g ? (g.rating || '') : '';
+  document.getElementById('edHours').value = g && g.playtimeSeconds ? (g.playtimeSeconds / 3600).toFixed(1) : '0';
+  document.getElementById('edNote').value = g ? (g.note || '') : '';
+  document.getElementById('edDel').style.display = g ? 'inline-block' : 'none';
+  document.getElementById('editBg').classList.add('open');
+}
+function saveEdit() {
+  const id = document.getElementById('edId').value;
+  const title = document.getElementById('edName').value.trim();
+  if (!title) return;
+  const sec = document.getElementById('edSec').value;
+  const status = document.getElementById('edStatus').value;
+  const rating = document.getElementById('edRating').value.trim();
+  const hrs = Math.max(0, Number(document.getElementById('edHours').value || 0));
+  const note = document.getElementById('edNote').value.trim();
+  if (id) {
+    const g = state.games.find(x => x.id === id);
+    if (g) Object.assign(g, { title, section: sec, status, rating, playtimeSeconds: Math.round(hrs * 3600), note });
+  } else {
+    state.games.unshift({ id: 'mob-' + Date.now().toString(36), title, platform: 'Mobile/PC', section: sec, status, rating, playtimeSeconds: Math.round(hrs * 3600), headerImage: '', storeUrl: '', note });
+  }
+  saveAll();
+  closeModal('editBg');
+  render();
+  toast('Saved');
+}
+function delGame() {
+  const id = document.getElementById('edId').value;
+  state.games = state.games.filter(x => x.id !== id);
+  saveAll();
+  closeModal('editBg');
+  render();
+  toast('Removed');
+}
+
+function toggleView() {
+  viewMode = viewMode === 'grid' ? 'list' : 'grid';
+  try { localStorage.setItem('gt_and_view', viewMode); } catch {}
+  render();
+}
+function setTab(t) { curTab = t; render(); }
+
+function saveCfg() {
+  state.config.liveVaultUrl = document.getElementById('cfgVault').value.trim();
+  state.config.pcServerUrl = document.getElementById('cfgPc').value.trim();
+  saveAll();
+  toast('Settings saved');
+}
+
+function render() {
+  if (bridge) {
+    document.getElementById('usageBanner').style.display = bridge.hasUsagePermission() ? 'none' : 'flex';
+  }
+  const totalSec = state.games.reduce((a, b) => a + (b.playtimeSeconds || 0), 0);
+  document.getElementById('stGames').textContent = state.games.length;
+  document.getElementById('stHours').textContent = (totalSec / 3600).toFixed(1) + 'h';
+  document.getElementById('stFavs').textContent = state.games.filter(g => g.section === 'favorite' || g.status === 'FAVORITE').length;
+  const gridSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.2"/></svg> ';
+  const listSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="2.2" width="2.6" height="2.6" rx="0.8"/><rect x="5.5" y="2.5" width="9" height="2" rx="1"/><rect x="1.5" y="6.7" width="2.6" height="2.6" rx="0.8"/><rect x="5.5" y="7" width="9" height="2" rx="1"/><rect x="1.5" y="11.2" width="2.6" height="2.6" rx="0.8"/><rect x="5.5" y="11.5" width="9" height="2" rx="1"/></svg> ';
+  document.getElementById('viewBtn').innerHTML = viewMode === 'grid' ? (gridSvg + 'Grid') : (listSvg + 'List');
+
+  const tabs = [['all','All'],['active','Active'],['favorite','Favorite'],['completed','Completed'],['planned','Planned'],['settings','Settings']];
+  document.getElementById('tabs').innerHTML = tabs.map(([id, lbl]) =>
+    `<button class="glass tab ${curTab === id ? 'active' : ''}" onclick="setTab('${id}')">${lbl}</button>`
+  ).join('');
+
+  const box = document.getElementById('listBox');
+  if (curTab === 'settings') {
+    box.innerHTML = `
+      <div class="glass" style="padding:14px">
+        <h3 style="margin:0 0 10px">Sync &amp; Tracking Settings</h3>
+        <div class="field"><label>Public Gaming Vault URL</label><input type="text" id="cfgVault" value="${esc(state.config.liveVaultUrl)}" /></div>
+        <div class="field"><label>PC GameTracker LAN URL (e.g. http://192.168.1.50:3847)</label><input type="text" id="cfgPc" value="${esc(state.config.pcServerUrl)}" /></div>
+        <div class="btn-row" style="margin-top:10px">
+          <button class="primary" onclick="saveCfg()">Save Settings</button>
+          <button onclick="grantUsage()">Android Usage Access</button>
+          <button onclick="bridge ? bridge.openUrl(state.config.liveVaultUrl) : window.open(state.config.liveVaultUrl)">Open Live Site ↗</button>
+          <button onclick="bridge ? bridge.openUrl('https://github.com/revws/GameTracker') : window.open('https://github.com/revws/GameTracker')">⭐ Star GitHub ↗</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const q = (document.getElementById('q').value || '').trim().toLowerCase();
+  const items = state.games.filter(g => (curTab === 'all' || g.section === curTab) && (!q || g.title.toLowerCase().includes(q)));
+
+  if (!items.length) {
+    box.innerHTML = '<div class="glass" style="padding:16px;text-align:center;color:var(--muted)">No games yet. Tap <strong>Scan Phone</strong> or <strong>Find / Add</strong> above!</div>';
+    return;
+  }
+
+  box.className = viewMode === 'list' ? 'list' : 'grid';
+  box.innerHTML = items.map(g => {
+    const thumb = g.headerImage
+      ? `<img class="thumb" src="${esc(g.headerImage)}" loading="lazy" />`
+      : `<div class="fb">${esc(g.title)}</div>`;
+    return `<div class="glass card">${thumb}<div class="cbody">
+      <div class="ctitle">${esc(g.title)}</div>
+      <div class="pills">
+        ${g.rating ? `<span class="pill r">${esc(g.rating)}</span>` : ''}
+        ${g.status ? `<span class="pill s">${esc(g.status)}</span>` : ''}
+        ${g.playtimeSeconds >= 60 ? `<span class="pill t">${fmtHours(g.playtimeSeconds)}</span>` : ''}
+      </div>
+      <div class="cfoot">
+        <button onclick="openEdit('${esc(g.id)}')">Edit</button>
+        ${g.packageName && bridge ? `<button class="primary" onclick="bridge.launchPackage('${esc(g.packageName)}')">Play</button>` : ''}
+        ${g.storeUrl ? `<button onclick="bridge ? bridge.openUrl('${esc(g.storeUrl)}') : window.open('${esc(g.storeUrl)}')">↗</button>` : ''}
+      </div>
+    </div></div>`;
+  }).join('');
+}
+
+loadAll();
+render();
+</script>
+</body>
+</html>
