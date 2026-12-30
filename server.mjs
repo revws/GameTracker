@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import {
   BASE_DIR, loadConfig, saveGames, loadGames, loadSessions, saveSessions,
-  writeJsonAtomic, CONFIG_PATH, slugify
+  writeJsonAtomic, CONFIG_PATH, slugify, computeVaultStats
 } from './store.mjs';
 import { ensureSeeded } from './seed.mjs';
 import { scanAllSources, matchRunningProcess, looksLikeGamePath, lookupSteamGame, watchInstallFolders } from './scanner.mjs';
@@ -313,41 +313,80 @@ const server = http.createServer(async (req, res) => {
       try {
         const cfg = loadConfig();
         const repo = String(cfg.commentsRepo || '').trim();
-        if (!repo) {
-          return sendJson(res, 200, { ok: true, configured: false, issues: [], comments: [] });
-        }
-        const token = await getGitHubToken();
-        const headers = {
-          Accept: 'application/vnd.github+json',
-          'User-Agent': 'GameTracker-Admin'
-        };
-        if (token) headers.Authorization = `Bearer ${token}`;
-        const [issRes, comRes] = await Promise.all([
-          fetch(`https://api.github.com/repos/${repo}/issues?state=open&per_page=50`, { headers }),
-          fetch(`https://api.github.com/repos/${repo}/issues/comments?sort=created&direction=desc&per_page=100`, { headers })
-        ]);
-        const issues = issRes.ok ? await issRes.json() : [];
-        const rawComments = comRes.ok ? await comRes.json() : [];
-
+        const hasValidRepo = /^[^/\s]+\/[^/\s]+$/.test(repo);
         const hiddenSet = new Set((cfg.hiddenCommentIds || []).map(Number));
         let configuredHost = '';
+        let liveOrigin = '';
         if (cfg.livePageUrl) {
           try {
-            configuredHost = new URL(cfg.livePageUrl).hostname.replace(/^www\./i, '').toLowerCase();
+            const u = new URL(cfg.livePageUrl);
+            liveOrigin = u.origin;
+            configuredHost = u.hostname.replace(/^www\./i, '').toLowerCase();
           } catch {}
         }
 
-        const comments = (Array.isArray(rawComments) ? rawComments : []).filter(c => {
-          if (!c || hiddenSet.has(Number(c.id))) return false;
-          if (configuredHost) {
-            const sm = String(c.body || '').match(/^\*\*Site:\*\*\s*(.+)$/im);
-            if (sm) {
-              const cSite = sm[1].trim().toLowerCase().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^www\./i, '');
-              if (cSite && cSite !== configuredHost) return false;
-            }
+        if (!hasValidRepo && !liveOrigin) {
+          return sendJson(res, 200, { ok: true, configured: false, issues: [], comments: [] });
+        }
+
+        let issues = [];
+        let comments = [];
+        let loadedFromGitHub = false;
+
+        if (hasValidRepo) {
+          const token = await getGitHubToken();
+          const headers = {
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'GameTracker-Admin'
+          };
+          if (token) headers.Authorization = `Bearer ${token}`;
+          const [issRes, comRes] = await Promise.all([
+            fetch(`https://api.github.com/repos/${repo}/issues?state=open&per_page=50`, { headers }),
+            fetch(`https://api.github.com/repos/${repo}/issues/comments?sort=created&direction=desc&per_page=100`, { headers })
+          ]);
+          if (issRes.ok && comRes.ok) {
+            loadedFromGitHub = true;
+            issues = await issRes.json();
+            const rawComments = await comRes.json();
+            comments = (Array.isArray(rawComments) ? rawComments : []).filter(c => {
+              if (!c || hiddenSet.has(Number(c.id))) return false;
+              if (configuredHost) {
+                const sm = String(c.body || '').match(/^\*\*Site:\*\*\s*(.+)$/im);
+                if (sm) {
+                  const cSite = sm[1].trim().toLowerCase().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^www\./i, '');
+                  if (cSite && cSite !== configuredHost) return false;
+                }
+              }
+              return true;
+            });
           }
-          return true;
-        });
+        }
+
+        if (!loadedFromGitHub && liveOrigin) {
+          try {
+            const r = await fetch(`${liveOrigin}/api/comments`);
+            if (r.ok) {
+              const d = await r.json();
+              comments = (Array.isArray(d.comments) ? d.comments : [])
+                .filter(c => c && !hiddenSet.has(Number(c.id)))
+                .map(c => {
+                  const lines = [];
+                  if (configuredHost) lines.push(`**Site:** ${configuredHost}`);
+                  if (c.name) lines.push(`**Name:** ${c.name}`);
+                  if (c.suggestedGame) lines.push(`**Suggested Game:** ${c.suggestedGame}`);
+                  if (c.gameId) lines.push(`**AppID:** ${c.gameId}`);
+                  if (c.gameThumb) lines.push(`**Thumbnail:** ${c.gameThumb}`);
+                  if (c.body) lines.push('', c.body);
+                  return {
+                    id: c.id,
+                    user: { login: c.name || 'visitor' },
+                    created_at: c.createdAt || new Date().toISOString(),
+                    body: lines.join('\n')
+                  };
+                });
+            }
+          } catch {}
+        }
 
         return sendJson(res, 200, {
           ok: true,
@@ -439,9 +478,11 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (req.method === 'GET' && p === '/api/state') {
+      const games = loadGames();
       return sendJson(res, 200, {
         activeSession,
-        games: loadGames(),
+        games,
+        stats: computeVaultStats(games),
         sessions: loadSessions().slice(0, 100),
         config: loadConfig(),
         broadcast: readBroadcast(),
@@ -500,6 +541,19 @@ const server = http.createServer(async (req, res) => {
       }
       const storeUrl = body.storeUrl || meta?.storeUrl || (steamAppId ? `https://store.steampowered.com/app/${steamAppId}/` : '');
       const games = loadGames();
+      const targetSlug = slugify(finalTitle);
+      if (body.fromComment) {
+        const existing = games.find(g => !g.ignored && ((steamAppId && g.steamAppId === steamAppId) || g.slug === targetSlug));
+        if (existing) {
+          existing.section = body.section || existing.section;
+          existing.status = body.status || existing.status;
+          if (steamAppId && !existing.steamAppId) existing.steamAppId = steamAppId;
+          if (headerImage && !existing.headerImage) existing.headerImage = headerImage;
+          if (storeUrl && !existing.storeUrl) existing.storeUrl = storeUrl;
+          saveGames(games);
+          return sendJson(res, 200, { ok: true, updatedExisting: true, game: existing });
+        }
+      }
       const exeList = String(body.exeNames || '')
         .split(',')
         .map(x => x.trim().toLowerCase())

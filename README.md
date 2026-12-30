@@ -11,10 +11,20 @@ Automatic Windows PC and Android gameplay tracker with a lightweight System Tray
 - **Automatic Detection & Install Watcher:** Scans Steam libraries (`libraryfolders.vdf`), Epic Games manifests, Desktop shortcuts, and custom folders, and watches them in real time so new installs show up right away.
 - **Optional 2-Way Hugo / Git / Vercel Sync:** Generates clean Markdown game cards with cover images, ratings, playtime pills, broadcast announcements, and a site comment widget.
 
-## Download Releases (Windows EXE & Android APK)
+## Download Releases (Windows EXE, Portable ZIP & Android APK)
 
-- **Windows 10 / 11 (`GameTracker-Setup-Win64.exe`):** Download from [GitHub Releases](https://github.com/revws/GameTracker/releases/latest) and double-click to install and run.
-- **Android 7+ (`GameTracker-v1.1.0-android.apk`):** Download the APK from [GitHub Releases](https://github.com/revws/GameTracker/releases/latest) and install on your device.
+- **Windows 10 / 11 Installer (`GameTracker-Setup-Win64.exe`):** Download from [GitHub Releases](https://github.com/revws/GameTracker/releases/latest) and run to install into `%LOCALAPPDATA%\Programs\GameTracker`.
+- **Windows Portable ZIP (`GameTracker-Portable-Win64.zip`):** Extract and inspect every readable `.mjs` and `.html` file before launching `start.bat` or `GameTrackerTray.exe`.
+- **Android 7+ (`GameTracker-v1.1.0-android.apk`):** Signed APK available from [GitHub Releases](https://github.com/revws/GameTracker/releases/latest).
+
+## Security, SmartScreen & Verification
+
+- **100% Open Source & Local Only:** All tracking runs locally on `127.0.0.1:3847` with zero telemetry, zero obfuscation, and zero hidden background network calls unless you configure your own Git vault or search Steam/Wikipedia.
+- **Unsigned Open-Source SmartScreen Notice:** Because GameTracker is a free MIT open-source project without a paid commercial Authenticode certificate, Windows SmartScreen may show an "Unknown publisher" notice on newly downloaded EXEs. Every release binary includes full PE version metadata, an `asInvoker` manifest (never asks for Admin/UAC), Microsoft Defender `MpCmdRun` clean verification, and matching `SHA256SUMS.txt` hashes. You can also verify hashes via PowerShell:
+  ```powershell
+  Get-FileHash GameTracker-Setup-Win64.exe -Algorithm SHA256
+  ```
+- **Run Straight From Readable Source:** Prefer not running prebuilt EXEs? Clone the repo and run `install.bat` or `start.bat` directly with Node.js.
 
 ## Quick Start (From Source)
 

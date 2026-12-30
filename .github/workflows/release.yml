@@ -1,0 +1,35 @@
+name: Release Verification Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Windows Setup EXE, Tray EXE, and Portable ZIP
+        shell: powershell
+        run: .\build_windows.ps1
+      - name: Microsoft Defender Scan Verification
+        shell: powershell
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          if (Test-Path $mp) {
+            & $mp -Scan -ScanType 3 -File "release\GameTracker-Setup-Win64.exe"
+            & $mp -Scan -ScanType 3 -File "release\GameTrackerTray.exe"
+          }
+      - name: Upload Release Checksums & Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: gametracker-windows-verified
+          path: |
+            release/GameTracker-Setup-Win64.exe
+            release/GameTracker-Portable-Win64.zip
+            release/SHA256SUMS.txt

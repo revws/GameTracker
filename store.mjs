@@ -76,6 +76,26 @@ export function slugify(text) {
     .replace(/^-+|-+$/g, '') || 'game';
 }
 
+export function computeVaultStats(games) {
+  const visible = (Array.isArray(games) ? games : []).filter(g => g && !g.ignored);
+  const bySlug = new Map();
+  for (const g of visible) {
+    const key = g.slug || slugify(g.title || '');
+    const prev = bySlug.get(key);
+    if (!prev || (g.playtimeSeconds || 0) > (prev.playtimeSeconds || 0)) {
+      bySlug.set(key, g);
+    }
+  }
+  const uniqueGames = [...bySlug.values()];
+  const totalSeconds = uniqueGames.reduce((sum, g) => sum + (g.playtimeSeconds || 0), 0);
+  return {
+    uniqueGames,
+    gameCount: uniqueGames.length,
+    totalSeconds,
+    totalHours: (totalSeconds / 3600).toFixed(1)
+  };
+}
+
 export function loadConfig() {
   const cfg = readJson(CONFIG_PATH, null);
   if (!cfg) {

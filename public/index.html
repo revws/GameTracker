@@ -169,6 +169,7 @@
       <button id="addBtn">+ Find / Add Any Game</button>
       <button id="broadcastBtn">📢 Broadcast on Site</button>
       <button id="deleteBroadcastBtn" class="danger" style="display:none" onclick="deleteAnnouncement()">🗑 Delete Announcement</button>
+      <button id="commentsQuickBtn" onclick="setTab('suggestions')">💬 Comments</button>
       <button id="pullBtn">Pull from Vercel/GitHub</button>
       <button id="syncBtn" class="primary">2-Way Sync &amp; Push</button>
       <button id="settingsBtn">⚙ Settings</button>
@@ -189,6 +190,14 @@
       <button onclick="document.getElementById('broadcastBtn').click()">Edit</button>
       <button class="danger" onclick="deleteAnnouncement()">🗑 Delete Announcement</button>
     </div>
+  </div>
+
+  <div id="commentsPreviewBar" class="now-playing" style="display:none;border-color:rgba(59,149,227,0.45);background:linear-gradient(135deg,rgba(59,149,227,0.16),rgba(139,92,246,0.12))">
+    <div class="np-left" style="flex:1;min-width:220px">
+      <span>💬</span>
+      <div id="cpBody"></div>
+    </div>
+    <div class="actions" id="cpActions"></div>
   </div>
 
   <div id="nowPlaying" class="now-playing idle">
@@ -369,18 +378,38 @@ async function api(url, opts = {}) {
   return res.json();
 }
 
+let _lastSuggestionsAt = 0;
 async function refresh() {
   state = await api('/api/state');
+  const now = Date.now();
+  if ((state?.config?.commentsRepo || state?.config?.livePageUrl) && (!suggestionsCache || now - _lastSuggestionsAt > 30000)) {
+    _lastSuggestionsAt = now;
+    api('/api/suggestions').then(d => {
+      if (d && d.ok) { suggestionsCache = d; render(); }
+    }).catch(() => {});
+  }
   render();
 }
 
 function render() {
   if (!state) return;
   const visibleGames = state.games.filter(g => !g.ignored);
-  const totalSec = visibleGames.reduce((a, b) => a + (b.playtimeSeconds || 0), 0);
+  let gameCount = state.stats?.gameCount;
+  let totalHrs = state.stats?.totalHours;
+  if (gameCount === undefined || totalHrs === undefined) {
+    const bySlug = new Map();
+    for (const g of visibleGames) {
+      const k = g.slug || g.title.toLowerCase();
+      const prev = bySlug.get(k);
+      if (!prev || (g.playtimeSeconds || 0) > (prev.playtimeSeconds || 0)) bySlug.set(k, g);
+    }
+    const uniq = [...bySlug.values()];
+    gameCount = uniq.length;
+    totalHrs = (uniq.reduce((a, b) => a + (b.playtimeSeconds || 0), 0) / 3600).toFixed(1);
+  }
 
-  document.getElementById('statGames').textContent = visibleGames.length;
-  document.getElementById('statHours').textContent = `${(totalSec / 3600).toFixed(1)} hrs`;
+  document.getElementById('statGames').textContent = gameCount;
+  document.getElementById('statHours').textContent = `${totalHrs} hrs`;
   document.getElementById('statSessions').textContent = state.sessions.length;
   document.getElementById('statSync').textContent = state.syncStatus?.message || 'Ready';
 
@@ -424,9 +453,37 @@ function render() {
     npAct.innerHTML = '';
   }
 
-  document.getElementById('tabs').innerHTML = TABS.map(([id, label]) =>
-    `<button class="tab ${currentTab === id ? 'active' : ''}" onclick="setTab('${id}')">${label}</button>`
-  ).join('');
+  const cCount = (suggestionsCache?.comments || []).length + (suggestionsCache?.issues || []).length;
+  const qBtn = document.getElementById('commentsQuickBtn');
+  if (qBtn) {
+    qBtn.textContent = cCount > 0 ? `💬 Comments (${cCount})` : '💬 Comments';
+    qBtn.classList.toggle('primary', cCount > 0 && currentTab !== 'suggestions');
+  }
+
+  const cpBar = document.getElementById('commentsPreviewBar');
+  const firstC = (suggestionsCache?.comments || [])[0];
+  if (cpBar && firstC && currentTab !== 'suggestions') {
+    const raw = String(firstC.body || '').replace(/\r/g, '');
+    const name = raw.match(/^\*\*Name:\*\*\s*(.+)$/im)?.[1]?.trim() || ('@' + (firstC.user?.login || 'visitor'));
+    const gTitle = raw.match(/^\*\*Suggested Game:\*\*\s*(.+)$/im)?.[1]?.trim() || '';
+    const appId = Number(raw.match(/^\*\*AppID:\*\*\s*(\d+)$/im)?.[1] || 0);
+    const thumb = raw.match(/^\*\*Thumbnail:\*\*\s*(https:\/\/[^\s]+)$/im)?.[1]?.trim() || (appId ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg` : '');
+    const msg = raw.replace(/^\*\*(Site|Name|Suggested Game|AppID|Thumbnail):\*\*.*$/gim, '').trim();
+    cpBar.style.display = 'flex';
+    document.getElementById('cpBody').innerHTML = `<div style="font-weight:700">${cCount} Visitor Comment${cCount === 1 ? '' : 's'} - Latest by ${esc(name)}${gTitle ? ` (Suggested: ${esc(gTitle)})` : ''}</div><div style="font-size:0.8rem;color:var(--muted)">${esc(msg.slice(0, 120))}</div>`;
+    document.getElementById('cpActions').innerHTML = `
+      ${gTitle ? `<button class="primary" onclick="quickAddCommentGame(${appId}, '${esc(gTitle)}', '${esc(thumb)}', 'active', 'IN PROGRESS')">▶ Playing</button><button onclick="quickAddCommentGame(${appId}, '${esc(gTitle)}', '${esc(thumb)}', 'planned', 'PLANNED')">📋 Planning</button>` : ''}
+      <button class="danger" onclick="moderateGitHub('comment', ${firstC.id})">🗑 Delete</button>
+      <button onclick="setTab('suggestions')">View All (${cCount})</button>
+    `;
+  } else if (cpBar) {
+    cpBar.style.display = 'none';
+  }
+
+  document.getElementById('tabs').innerHTML = TABS.map(([id, label]) => {
+    const lbl = (id === 'suggestions' && cCount > 0) ? `${label} (${cCount})` : label;
+    return `<button class="tab ${currentTab === id ? 'active' : ''}" onclick="setTab('${id}')">${lbl}</button>`;
+  }).join('');
 
   const main = document.getElementById('mainView');
   if (currentTab === 'sessions') {
@@ -502,8 +559,8 @@ function render() {
               ${cleanBody ? `<div class="note">${esc(cleanBody.slice(0, 240))}</div>` : ''}
               <div class="exe-list">${new Date(c.created_at).toLocaleString()}</div>
             </div>
-            <div class="list-actions">
-              ${suggestedTitle ? `<button class="primary" onclick="quickAddCommentGame(${appId}, '${esc(suggestedTitle)}', '${esc(thumbUrl)}')">+ Add Game</button>` : ''}
+            <div class="list-actions" style="flex-wrap:wrap">
+              ${suggestedTitle ? `<button class="primary" onclick="quickAddCommentGame(${appId}, '${esc(suggestedTitle)}', '${esc(thumbUrl)}', 'active', 'IN PROGRESS')">▶ Playing</button><button onclick="quickAddCommentGame(${appId}, '${esc(suggestedTitle)}', '${esc(thumbUrl)}', 'planned', 'PLANNED')">📋 Planning to Play</button><button onclick="quickAddCommentGame(${appId}, '${esc(suggestedTitle)}', '${esc(thumbUrl)}', 'favorite', 'FAVORITE')">⭐ Favorite</button>` : ''}
               <button class="danger" onclick="moderateGitHub('comment', ${c.id})">🗑 Delete Comment</button>
             </div>
           </div>`;
@@ -574,24 +631,23 @@ window.quickAddSuggested = title => {
   document.getElementById('globalSearchInput').value = title;
   runGlobalSearch();
 };
-window.quickAddCommentGame = async (appId, title, thumbUrl) => {
-  if (appId > 0) {
-    await api('/api/games', {
-      method: 'POST',
-      body: JSON.stringify({
-        title,
-        steamAppId: appId,
-        headerImage: thumbUrl || `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
-        storeUrl: `https://store.steampowered.com/app/${appId}/`,
-        section: 'planned',
-        status: 'PLANNED'
-      })
-    });
-    toast(`Added "${title}" to Planning to Play`);
-    refresh();
-  } else {
-    quickAddSuggested(title);
-  }
+window.quickAddCommentGame = async (appId, title, thumbUrl, section = 'planned', status = 'PLANNED') => {
+  const res = await api('/api/games', {
+    method: 'POST',
+    body: JSON.stringify({
+      title,
+      steamAppId: appId || null,
+      headerImage: thumbUrl || (appId > 0 ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg` : ''),
+      storeUrl: appId > 0 ? `https://store.steampowered.com/app/${appId}/` : '',
+      section,
+      status,
+      fromComment: true
+    })
+  });
+  const secNames = { active: 'Active Play Log (Playing)', planned: 'Planning to Play', favorite: 'Favorite Game' };
+  const label = secNames[section] || section;
+  toast(res.updatedExisting ? `Moved "${title}" to ${label}` : `Added "${title}" to ${label}`);
+  refresh();
 };
 window.deleteAnnouncement = async () => {
   toast('Deleting site announcement...');

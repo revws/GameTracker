@@ -5,8 +5,19 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
+using Microsoft.Win32;
+
+[assembly: AssemblyTitle("GameTracker Setup")]
+[assembly: AssemblyDescription("Open-source GameTracker installer for Windows")]
+[assembly: AssemblyCompany("revws Open Source")]
+[assembly: AssemblyProduct("GameTracker")]
+[assembly: AssemblyCopyright("MIT License - https://github.com/revws/GameTracker")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: ComVisible(false)]
 
 namespace GameTrackerSetup
 {
@@ -16,6 +27,7 @@ namespace GameTrackerSetup
         private Label _status;
         private Button _installBtn;
         private CheckBox _desktopChk;
+        private CheckBox _startupChk;
         private CheckBox _launchChk;
         private bool _installing = false;
 
@@ -33,7 +45,7 @@ namespace GameTrackerSetup
         public SetupForm(bool silent)
         {
             Text = "GameTracker Setup v1.1.0";
-            Size = new Size(520, 320);
+            Size = new Size(520, 348);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -63,7 +75,15 @@ namespace GameTrackerSetup
             {
                 Text = "Create Desktop & Start Menu shortcuts",
                 Checked = true,
-                Location = new Point(26, 106),
+                Location = new Point(26, 104),
+                AutoSize = true
+            };
+
+            _startupChk = new CheckBox
+            {
+                Text = "Start GameTracker automatically when Windows starts (optional)",
+                Checked = true,
+                Location = new Point(26, 130),
                 AutoSize = true
             };
 
@@ -71,13 +91,13 @@ namespace GameTrackerSetup
             {
                 Text = "Launch GameTracker & open Dashboard right after install",
                 Checked = true,
-                Location = new Point(26, 134),
+                Location = new Point(26, 156),
                 AutoSize = true
             };
 
             _bar = new ProgressBar
             {
-                Location = new Point(24, 174),
+                Location = new Point(24, 194),
                 Size = new Size(454, 22),
                 Minimum = 0,
                 Maximum = 100,
@@ -88,7 +108,7 @@ namespace GameTrackerSetup
             {
                 Text = "Ready to install.",
                 ForeColor = Color.FromArgb(110, 231, 183),
-                Location = new Point(24, 204),
+                Location = new Point(24, 224),
                 Size = new Size(454, 22)
             };
 
@@ -99,14 +119,14 @@ namespace GameTrackerSetup
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Location = new Point(338, 234),
+                Location = new Point(338, 256),
                 Size = new Size(140, 34),
                 Cursor = Cursors.Hand
             };
             _installBtn.FlatAppearance.BorderSize = 0;
             _installBtn.Click += (s, e) => BeginInstall();
 
-            Controls.AddRange(new Control[] { title, sub, _desktopChk, _launchChk, _bar, _status, _installBtn });
+            Controls.AddRange(new Control[] { title, sub, _desktopChk, _startupChk, _launchChk, _bar, _status, _installBtn });
 
             if (silent)
             {
@@ -226,6 +246,19 @@ namespace GameTrackerSetup
                         string startMenuLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "GameTracker.lnk");
                         CreateShortcut(desktopLnk, trayExe, installDir, "GameTracker Auto Gameplay Tracker");
                         CreateShortcut(startMenuLnk, trayExe, installDir, "GameTracker Auto Gameplay Tracker");
+                    }
+
+                    if (_startupChk.Checked)
+                    {
+                        string trayExe = Path.Combine(installDir, "GameTrackerTray.exe");
+                        try
+                        {
+                            using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                            {
+                                if (key != null) key.SetValue("GameTracker", "\"" + trayExe + "\"");
+                            }
+                        }
+                        catch { }
                     }
 
                     if (_launchChk.Checked)

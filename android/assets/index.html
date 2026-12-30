@@ -204,9 +204,11 @@ let state = {
   games: [],
   config: {
     liveVaultUrl: '',
-    pcServerUrl: ''
+    pcServerUrl: '',
+    hiddenCommentIds: []
   }
 };
+let commentsCache = [];
 let curTab = 'all';
 let viewMode = 'grid';
 
@@ -290,6 +292,15 @@ function scanPhone() {
   toast(`Scanned phone: +${added} games, ${updated} playtime updated`);
 }
 
+function canonicalMobKey(title) {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/™|®|:/g, ' ')
+    .replace(/\b(goty|game of the year|definitive|enhanced|revenge|complete|ultimate|deluxe)\b(\s+edition)?/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 async function pullFromVault() {
   const url = (state.config.liveVaultUrl || '').trim();
   if (!url) { toast('Set Live Vault URL in Settings'); return; }
@@ -297,32 +308,50 @@ async function pullFromVault() {
   const res = await nativeHttpGet(url);
   if (res.status !== 200 || !res.body) { toast('Failed to reach vault (' + res.status + ')'); return; }
   const doc = new DOMParser().parseFromString(res.body, 'text/html');
-  const cards = doc.querySelectorAll('.game-card');
+  const secHeadMap = {
+    'favorite game': 'favorite',
+    'active play log': 'active',
+    'uninstalled log': 'uninstalled',
+    'retired & history log': 'retired',
+    'completion archive': 'completed',
+    'planning to play': 'planned'
+  };
+  let curSec = null;
   let imported = 0;
-  cards.forEach(c => {
-    const t = c.querySelector('.game-title a')?.textContent?.trim();
+  let updated = 0;
+  doc.querySelectorAll('h2, .game-card').forEach(node => {
+    if (node.tagName === 'H2') {
+      const h = (node.textContent || '').trim().toLowerCase();
+      curSec = h.includes('recently played') ? null : (secHeadMap[h] || null);
+      return;
+    }
+    if (!curSec) return;
+    const t = node.querySelector('.game-title a')?.textContent?.trim();
     if (!t) return;
-    const img = c.querySelector('img.game-thumb')?.getAttribute('src') || '';
-    const href = c.querySelector('.game-store-btn')?.getAttribute('href') || '';
-    const rating = c.querySelector('.game-rating')?.textContent?.trim() || '';
-    const status = c.querySelector('.game-status')?.textContent?.trim() || 'IN PROGRESS';
-    const ptTxt = c.querySelector('.game-playtime')?.textContent?.trim() || '';
+    const img = node.querySelector('img.game-thumb')?.getAttribute('src') || '';
+    const href = node.querySelector('.game-store-btn')?.getAttribute('href') || '';
+    const rating = node.querySelector('.game-rating')?.textContent?.trim() || '';
+    const status = node.querySelector('.game-status')?.textContent?.trim() || 'IN PROGRESS';
+    const ptTxt = node.querySelector('.game-playtime')?.textContent?.trim() || '';
     const hrM = ptTxt.match(/([\d.]+)\s*hrs?/i);
     const minM = ptTxt.match(/([\d.]+)\s*m/i);
     const sec = hrM ? Math.round(parseFloat(hrM[1]) * 3600) : (minM ? Math.round(parseFloat(minM[1]) * 60) : 0);
 
-    const ex = state.games.find(g => g.title.toLowerCase() === t.toLowerCase());
+    const tCanon = canonicalMobKey(t);
+    const ex = state.games.find(g => (g.section === curSec || (curSec !== 'favorite' && g.section !== 'favorite')) && canonicalMobKey(g.title) === tCanon);
     if (ex) {
-      if (img && !ex.headerImage) ex.headerImage = img;
-      if (sec > (ex.playtimeSeconds || 0)) ex.playtimeSeconds = sec;
-      if (rating && !ex.rating) ex.rating = rating;
+      let chg = false;
+      if (img && !ex.headerImage) { ex.headerImage = img; chg = true; }
+      if (sec > (ex.playtimeSeconds || 0)) { ex.playtimeSeconds = sec; chg = true; }
+      if (rating && ex.rating !== rating) { ex.rating = rating; chg = true; }
+      if (status && ex.status !== status) { ex.status = status; chg = true; }
+      if (chg) updated++;
     } else {
-      const secMap = { 'FAVORITE': 'favorite', 'COMPLETED': 'completed', 'PLANNED': 'planned', 'BACKLOG': 'planned', 'UNINSTALLED': 'uninstalled', 'DROPPED': 'uninstalled' };
       state.games.push({
-        id: 'vault-' + t.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        id: 'vault-' + curSec + '-' + t.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
         title: t,
         platform: 'PC',
-        section: secMap[status.toUpperCase()] || 'active',
+        section: curSec,
         status,
         rating,
         playtimeSeconds: sec,
@@ -335,7 +364,7 @@ async function pullFromVault() {
   });
   saveAll();
   render();
-  toast(`Synced Live Vault (+${imported} new games)`);
+  toast(`Synced Live Vault (+${imported} new, ${updated} updated)`);
 }
 
 async function pullFromPc() {
@@ -462,7 +491,95 @@ function toggleView() {
   try { localStorage.setItem('gt_and_view', viewMode); } catch {}
   render();
 }
-function setTab(t) { curTab = t; render(); }
+function setTab(t) {
+  curTab = t;
+  if (t === 'comments') loadMobComments();
+  render();
+}
+
+async function loadMobComments() {
+  const hidden = new Set((state.config.hiddenCommentIds || []).map(Number));
+  const pcBase = (state.config.pcServerUrl || '').replace(/\/+$/, '');
+  const vaultUrl = (state.config.liveVaultUrl || '').trim();
+  let list = [];
+  if (pcBase) {
+    const res = await nativeHttpGet(pcBase + '/api/suggestions');
+    if (res.status === 200) {
+      try {
+        const d = JSON.parse(res.body || '{}');
+        list = (d.comments || []).map(c => {
+          const raw = String(c.body || '');
+          return {
+            id: c.id,
+            name: (raw.match(/^\*\*Name:\*\*\s*(.+)$/im)?.[1] || c.user?.login || 'Visitor').trim(),
+            suggestedGame: (raw.match(/^\*\*Suggested Game:\*\*\s*(.+)$/im)?.[1] || '').trim(),
+            gameId: Number(raw.match(/^\*\*AppID:\*\*\s*(\d+)$/im)?.[1] || 0),
+            gameThumb: (raw.match(/^\*\*Thumbnail:\*\*\s*(https:\/\/[^\s]+)$/im)?.[1] || '').trim(),
+            body: raw.replace(/^\*\*(Site|Name|Suggested Game|AppID|Thumbnail):\*\*.*$/gim, '').trim(),
+            createdAt: c.created_at
+          };
+        });
+      } catch {}
+    }
+  } else if (vaultUrl) {
+    try {
+      const origin = new URL(vaultUrl).origin;
+      const res = await nativeHttpGet(origin + '/api/comments');
+      if (res.status === 200) {
+        const d = JSON.parse(res.body || '{}');
+        list = d.comments || [];
+      }
+    } catch {}
+  }
+  commentsCache = list.filter(c => c && !hidden.has(Number(c.id)));
+  render();
+}
+
+async function deleteMobComment(cid) {
+  const hidden = new Set((state.config.hiddenCommentIds || []).map(Number));
+  hidden.add(Number(cid));
+  state.config.hiddenCommentIds = [...hidden];
+  saveAll();
+  const pcBase = (state.config.pcServerUrl || '').replace(/\/+$/, '');
+  if (pcBase) {
+    try {
+      await fetch(pcBase + '/api/suggestions/moderate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'comment', id: cid })
+      });
+    } catch {}
+  }
+  commentsCache = commentsCache.filter(c => Number(c.id) !== Number(cid));
+  render();
+  toast('Comment deleted locally');
+}
+
+function quickAddMobComment(title, gameId, thumb, sec, status) {
+  const slugKey = canonicalMobKey(title);
+  const ex = state.games.find(g => canonicalMobKey(g.title) === slugKey && g.section !== 'favorite');
+  if (ex) {
+    ex.section = sec;
+    ex.status = status;
+    if (thumb && !ex.headerImage) ex.headerImage = thumb;
+  } else {
+    state.games.unshift({
+      id: 'mob-c-' + Date.now().toString(36),
+      title,
+      platform: 'PC',
+      section: sec,
+      status,
+      rating: '',
+      playtimeSeconds: 0,
+      headerImage: thumb || (gameId ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${gameId}/header.jpg` : ''),
+      storeUrl: gameId ? `https://store.steampowered.com/app/${gameId}/` : '',
+      note: ''
+    });
+  }
+  saveAll();
+  render();
+  toast(`Added "${title}" to ${sec === 'active' ? 'Playing' : 'Planning to Play'}`);
+}
 
 function saveCfg() {
   state.config.liveVaultUrl = document.getElementById('cfgVault').value.trim();
@@ -475,20 +592,55 @@ function render() {
   if (bridge) {
     document.getElementById('usageBanner').style.display = bridge.hasUsagePermission() ? 'none' : 'flex';
   }
-  const totalSec = state.games.reduce((a, b) => a + (b.playtimeSeconds || 0), 0);
-  document.getElementById('stGames').textContent = state.games.length;
+  const byTitle = new Map();
+  for (const g of state.games) {
+    const k = String(g.title || '').toLowerCase().trim();
+    const prev = byTitle.get(k);
+    if (!prev || (g.playtimeSeconds || 0) > (prev.playtimeSeconds || 0)) byTitle.set(k, g);
+  }
+  const uniq = [...byTitle.values()];
+  const totalSec = uniq.reduce((a, b) => a + (b.playtimeSeconds || 0), 0);
+  document.getElementById('stGames').textContent = uniq.length;
   document.getElementById('stHours').textContent = (totalSec / 3600).toFixed(1) + 'h';
   document.getElementById('stFavs').textContent = state.games.filter(g => g.section === 'favorite' || g.status === 'FAVORITE').length;
   const gridSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2"/><rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2"/><rect x="9" y="9" width="5.5" height="5.5" rx="1.2"/></svg> ';
   const listSvg = '<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><rect x="1.5" y="2.2" width="2.6" height="2.6" rx="0.8"/><rect x="5.5" y="2.5" width="9" height="2" rx="1"/><rect x="1.5" y="6.7" width="2.6" height="2.6" rx="0.8"/><rect x="5.5" y="7" width="9" height="2" rx="1"/><rect x="1.5" y="11.2" width="2.6" height="2.6" rx="0.8"/><rect x="5.5" y="11.5" width="9" height="2" rx="1"/></svg> ';
   document.getElementById('viewBtn').innerHTML = viewMode === 'grid' ? (gridSvg + 'Grid') : (listSvg + 'List');
 
-  const tabs = [['all','All'],['active','Active'],['favorite','Favorite'],['completed','Completed'],['planned','Planned'],['settings','Settings']];
+  const tabs = [['all','All'],['active','Active'],['favorite','Favorite'],['completed','Completed'],['planned','Planned'],['comments','Comments'],['settings','Settings']];
   document.getElementById('tabs').innerHTML = tabs.map(([id, lbl]) =>
     `<button class="glass tab ${curTab === id ? 'active' : ''}" onclick="setTab('${id}')">${lbl}</button>`
   ).join('');
 
   const box = document.getElementById('listBox');
+  if (curTab === 'comments') {
+    box.className = '';
+    if (!state.config.pcServerUrl && !state.config.liveVaultUrl) {
+      box.innerHTML = '<div class="glass" style="padding:14px">Set Live Vault URL or PC Server URL in Settings to load site comments.</div>';
+      return;
+    }
+    box.innerHTML = `
+      <div class="btn-row" style="margin-bottom:10px">
+        <button class="primary" onclick="loadMobComments()">↻ Refresh Comments</button>
+      </div>
+      ${commentsCache.length ? commentsCache.map(c => `
+        <div class="glass card" style="padding:12px;margin-bottom:10px">
+          <div style="display:flex;gap:10px;align-items:center">
+            ${c.gameThumb ? `<img src="${esc(c.gameThumb)}" style="width:76px;height:36px;object-fit:cover;border-radius:6px" />` : ''}
+            <div style="flex:1">
+              <div class="ctitle">${esc(c.name || 'Visitor')} ${c.suggestedGame ? `<span class="pill r">${esc(c.suggestedGame)}</span>` : ''}</div>
+              ${c.body ? `<div style="font-size:0.8rem;color:var(--muted);margin-top:4px">${esc(c.body)}</div>` : ''}
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            ${c.suggestedGame ? `<button class="primary" onclick="quickAddMobComment('${esc(c.suggestedGame)}', ${Number(c.gameId||0)}, '${esc(c.gameThumb||'')}', 'active', 'IN PROGRESS')">▶ Playing</button><button onclick="quickAddMobComment('${esc(c.suggestedGame)}', ${Number(c.gameId||0)}, '${esc(c.gameThumb||'')}', 'planned', 'PLANNED')">📋 Plan</button>` : ''}
+            <button onclick="deleteMobComment(${Number(c.id)})" style="border-color:rgba(248,113,113,0.4);color:#fca5a5">🗑 Delete</button>
+          </div>
+        </div>
+      `).join('') : '<div class="glass" style="padding:16px;text-align:center;color:var(--muted)">No visible comments.</div>'}
+    `;
+    return;
+  }
   if (curTab === 'settings') {
     box.innerHTML = `
       <div class="glass" style="padding:14px">

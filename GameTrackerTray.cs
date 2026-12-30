@@ -6,12 +6,22 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
+
+[assembly: AssemblyTitle("GameTracker Tray Monitor")]
+[assembly: AssemblyDescription("Open-source automatic PC gameplay monitor and local web dashboard")]
+[assembly: AssemblyCompany("revws Open Source")]
+[assembly: AssemblyProduct("GameTracker")]
+[assembly: AssemblyCopyright("MIT License - https://github.com/revws/GameTracker")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: ComVisible(false)]
 
 namespace GameTrackerTray
 {
@@ -53,7 +63,6 @@ namespace GameTrackerTray
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
 
-                EnsureStartupEnabledDefault();
                 EnsureNodeServer();
 
                 _tray = new NotifyIcon();

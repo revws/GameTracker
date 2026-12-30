@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { loadConfig, loadGames, saveGames, slugify } from './store.mjs';
+import { loadConfig, loadGames, saveGames, slugify, computeVaultStats } from './store.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -114,12 +114,22 @@ export function parseVaultDocument(raw) {
   return entries;
 }
 
+function canonicalSlug(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/-(goty|game-of-the-year|definitive|enhanced|revenge|complete|ultimate|deluxe|standard)(-edition)?$/g, '')
+    .replace(/-shadows-die-twice-goty-edition$/g, '')
+    .replace(/-(win64-shipping|x64)$/g, '');
+}
+
 export async function pullFromVault() {
   const cfg = loadConfig();
   let raw = '';
   let source = '';
 
-  if (cfg.vaultRepo && fs.existsSync(cfg.vaultRepo)) {
+  const ghMatch = String(cfg.vaultRepo || '').trim().match(/^https?:\/\/github\.com\/([^/]+)\/([^/.?#]+)/i);
+
+  if (cfg.vaultRepo && !ghMatch && fs.existsSync(cfg.vaultRepo)) {
     try {
       await execFileAsync('git', ['-C', cfg.vaultRepo, 'pull', '--rebase', 'origin', 'main']);
     } catch {}
@@ -127,6 +137,17 @@ export async function pullFromVault() {
     if (fs.existsSync(targetMd)) {
       raw = fs.readFileSync(targetMd, 'utf8');
       source = 'Git repo (content/my-games.md)';
+    }
+  } else if (ghMatch) {
+    for (const branch of ['main', 'master']) {
+      try {
+        const res = await fetch(`https://raw.githubusercontent.com/${ghMatch[1]}/${ghMatch[2]}/${branch}/content/my-games.md`);
+        if (res.ok) {
+          raw = await res.text();
+          source = `GitHub (${ghMatch[1]}/${ghMatch[2]})`;
+          break;
+        }
+      } catch {}
     }
   }
 
@@ -150,20 +171,29 @@ export async function pullFromVault() {
   let updated = 0;
 
   for (const r of remoteEntries) {
-    const match = games.find(g =>
-      (g.section === r.section && g.slug === r.slug) ||
-      (r.section !== 'favorite' && g.section !== 'favorite' && g.slug === r.slug)
-    );
+    const rCanon = canonicalSlug(r.slug);
+    const match = games.find(g => {
+      const sameSec = g.section === r.section || (r.section !== 'favorite' && g.section !== 'favorite');
+      if (!sameSec) return false;
+      if (g.slug === r.slug) return true;
+      if (r.steamAppId && g.steamAppId && Number(g.steamAppId) === Number(r.steamAppId)) return true;
+      const gCanon = canonicalSlug(g.slug);
+      return Boolean(rCanon && gCanon && (gCanon === rCanon || (r.section !== 'favorite' && g.autoDetected && gCanon.startsWith(rCanon))));
+    });
     if (match) {
       let dirty = false;
       if ((r.playtimeSeconds || 0) > (match.playtimeSeconds || 0)) {
         match.playtimeSeconds = r.playtimeSeconds;
         dirty = true;
       }
-      if (r.rating && !match.rating) { match.rating = r.rating; dirty = true; }
-      if (r.status && !match.status) { match.status = r.status; dirty = true; }
-      if (r.note && !match.note) { match.note = r.note; match.noteHtml = r.noteHtml; dirty = true; }
+      if (r.title && match.autoDetected && match.title !== r.title) { match.title = r.title; match.slug = r.slug; match.autoDetected = false; dirty = true; }
+      if (r.section && match.section !== r.section && (r.section !== 'favorite' && match.section !== 'favorite')) { match.section = r.section; dirty = true; }
+      if (r.rating && match.rating !== r.rating) { match.rating = r.rating; dirty = true; }
+      if (r.status && match.status !== r.status) { match.status = r.status; dirty = true; }
+      if (r.note && match.note !== r.note) { match.note = r.note; match.noteHtml = r.noteHtml; dirty = true; }
       if (r.headerImage && !match.headerImage) { match.headerImage = r.headerImage; dirty = true; }
+      if (r.storeUrl && !match.storeUrl) { match.storeUrl = r.storeUrl; dirty = true; }
+      if (r.steamAppId && !match.steamAppId) { match.steamAppId = r.steamAppId; dirty = true; }
       if (dirty) updated++;
     } else {
       games.push({
@@ -230,17 +260,7 @@ export function buildMyGamesMarkdown(games) {
   const visible = games.filter(g => !g.ignored);
   const bySection = sec => visible.filter(g => g.section === sec);
 
-  const bySlug = new Map();
-  for (const g of visible) {
-    const key = g.slug || g.title.toLowerCase();
-    const prev = bySlug.get(key);
-    if (!prev || (g.playtimeSeconds || 0) > (prev.playtimeSeconds || 0)) {
-      bySlug.set(key, g);
-    }
-  }
-  const uniqueGames = [...bySlug.values()];
-  const totalSec = uniqueGames.reduce((sum, g) => sum + (g.playtimeSeconds || 0), 0);
-  const totalHours = (totalSec / 3600).toFixed(1);
+  const { uniqueGames, totalHours } = computeVaultStats(visible);
   const recentlyPlayed = uniqueGames
     .filter(g => g.lastPlayedAt && (g.playtimeSeconds || 0) >= 60)
     .sort((a, b) => new Date(b.lastPlayedAt) - new Date(a.lastPlayedAt))
@@ -452,30 +472,33 @@ TocOpen: false
   margin: 0.75rem 0 1.25rem;
 }
 .vault-view-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 3px;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 3px !important;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.05);
   box-sizing: border-box;
+  line-height: 1 !important;
 }
 .vault-view-toggle button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  margin: 0;
-  height: 32px;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 0.35rem !important;
+  margin: 0 !important;
+  height: 32px !important;
+  min-height: 32px !important;
+  max-height: 32px !important;
   background: transparent;
   color: inherit;
-  border: 0;
-  border-radius: 999px;
-  padding: 0 0.85rem;
-  font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 1;
+  border: 0 !important;
+  border-radius: 999px !important;
+  padding: 0 14px !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
   cursor: pointer;
   transition: background 0.18s ease, color 0.18s ease;
 }
