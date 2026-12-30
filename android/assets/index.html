@@ -659,7 +659,8 @@ function render() {
   }
 
   const q = (document.getElementById('q').value || '').trim().toLowerCase();
-  const items = state.games.filter(g => (curTab === 'all' || g.section === curTab) && (!q || g.title.toLowerCase().includes(q)));
+  const baseList = curTab === 'all' ? uniq : state.games.filter(g => g.section === curTab);
+  const items = baseList.filter(g => !q || g.title.toLowerCase().includes(q));
 
   if (!items.length) {
     box.innerHTML = '<div class="glass" style="padding:16px;text-align:center;color:var(--muted)">No games yet. Tap <strong>Scan Phone</strong> or <strong>Find / Add</strong> above!</div>';

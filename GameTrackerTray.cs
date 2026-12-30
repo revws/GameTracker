@@ -33,8 +33,17 @@ namespace GameTrackerTray
         [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
 
-        private static readonly string BaseDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+        private static readonly string BaseDir = ResolveBaseDir();
         private static readonly string NodeExe = ResolveNodeExe();
+
+        private static string ResolveBaseDir()
+        {
+            string exeDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+            if (File.Exists(Path.Combine(exeDir, "server.mjs"))) return exeDir;
+            string appDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "GameTracker");
+            if (File.Exists(Path.Combine(appDir, "server.mjs"))) return appDir;
+            return exeDir;
+        }
         private const string ServerUrl = "http://127.0.0.1:3847";
         private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "GameTracker";
