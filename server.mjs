@@ -294,6 +294,11 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, broadcast: readBroadcast() });
     }
 
+    if (req.method === 'DELETE' && p === '/api/broadcast') {
+      const result = await publishBroadcast({ active: false, message: '' });
+      return sendJson(res, result.ok ? 200 : 500, result);
+    }
+
     if (req.method === 'POST' && p === '/api/broadcast') {
       const body = await readBody(req);
       const result = await publishBroadcast({
@@ -319,15 +324,36 @@ const server = http.createServer(async (req, res) => {
         if (token) headers.Authorization = `Bearer ${token}`;
         const [issRes, comRes] = await Promise.all([
           fetch(`https://api.github.com/repos/${repo}/issues?state=open&per_page=50`, { headers }),
-          fetch(`https://api.github.com/repos/${repo}/issues/comments?sort=created&direction=desc&per_page=50`, { headers })
+          fetch(`https://api.github.com/repos/${repo}/issues/comments?sort=created&direction=desc&per_page=100`, { headers })
         ]);
         const issues = issRes.ok ? await issRes.json() : [];
-        const comments = comRes.ok ? await comRes.json() : [];
+        const rawComments = comRes.ok ? await comRes.json() : [];
+
+        const hiddenSet = new Set((cfg.hiddenCommentIds || []).map(Number));
+        let configuredHost = '';
+        if (cfg.livePageUrl) {
+          try {
+            configuredHost = new URL(cfg.livePageUrl).hostname.replace(/^www\./i, '').toLowerCase();
+          } catch {}
+        }
+
+        const comments = (Array.isArray(rawComments) ? rawComments : []).filter(c => {
+          if (!c || hiddenSet.has(Number(c.id))) return false;
+          if (configuredHost) {
+            const sm = String(c.body || '').match(/^\*\*Site:\*\*\s*(.+)$/im);
+            if (sm) {
+              const cSite = sm[1].trim().toLowerCase().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').replace(/^www\./i, '');
+              if (cSite && cSite !== configuredHost) return false;
+            }
+          }
+          return true;
+        });
+
         return sendJson(res, 200, {
           ok: true,
           configured: true,
           issues: Array.isArray(issues) ? issues.filter(i => !i.pull_request && !/^Site Comments\b/i.test(i.title || '')) : [],
-          comments: Array.isArray(comments) ? comments : []
+          comments
         });
       } catch (err) {
         return sendJson(res, 500, { ok: false, error: err.message });
@@ -337,27 +363,73 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && p === '/api/suggestions/moderate') {
       const cfg = loadConfig();
       const repo = String(cfg.commentsRepo || '').trim();
-      if (!repo) return sendJson(res, 400, { ok: false, error: 'Set Comments GitHub Repo in Settings first' });
       const body = await readBody(req);
       const token = await getGitHubToken();
-      if (!token) return sendJson(res, 401, { ok: false, error: 'GitHub credential unavailable in Git Credential Manager' });
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'GameTracker-Admin'
-      };
+
       if (body.type === 'comment' && body.id) {
-        const r = await fetch(`https://api.github.com/repos/${repo}/issues/comments/${Number(body.id)}`, {
-          method: 'DELETE',
-          headers
+        const cid = Number(body.id);
+        const hidden = new Set((cfg.hiddenCommentIds || []).map(Number));
+        hidden.add(cid);
+        cfg.hiddenCommentIds = [...hidden];
+        writeJsonAtomic(CONFIG_PATH, cfg);
+
+        let remoteOk = false;
+        if (repo && token) {
+          try {
+            const r = await fetch(`https://api.github.com/repos/${repo}/issues/comments/${cid}`, {
+              method: 'DELETE',
+              headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: 'application/vnd.github+json',
+                'User-Agent': 'GameTracker-Admin'
+              }
+            });
+            remoteOk = r.ok || r.status === 404;
+          } catch {}
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          message: remoteOk ? 'Comment deleted locally and from GitHub' : 'Comment deleted locally'
         });
-        if (!r.ok) return sendJson(res, r.status, { ok: false, error: `GitHub API returned ${r.status}` });
-        return sendJson(res, 200, { ok: true, message: 'Comment deleted on GitHub' });
       }
+
+      if (body.type === 'delete_all_comments' && Array.isArray(body.ids)) {
+        const hidden = new Set((cfg.hiddenCommentIds || []).map(Number));
+        let remoteCount = 0;
+        for (const rawId of body.ids) {
+          const cid = Number(rawId);
+          if (!cid) continue;
+          hidden.add(cid);
+          if (repo && token) {
+            try {
+              const r = await fetch(`https://api.github.com/repos/${repo}/issues/comments/${cid}`, {
+                method: 'DELETE',
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  Accept: 'application/vnd.github+json',
+                  'User-Agent': 'GameTracker-Admin'
+                }
+              });
+              if (r.ok || r.status === 404) remoteCount++;
+            } catch {}
+          }
+        }
+        cfg.hiddenCommentIds = [...hidden];
+        writeJsonAtomic(CONFIG_PATH, cfg);
+        return sendJson(res, 200, { ok: true, message: `Deleted ${body.ids.length} comments locally` + (remoteCount ? ` & ${remoteCount} on GitHub` : '') });
+      }
+
       if (body.type === 'issue' && body.number) {
+        if (!repo) return sendJson(res, 400, { ok: false, error: 'Set Comments GitHub Repo in Settings first' });
+        if (!token) return sendJson(res, 401, { ok: false, error: 'GitHub credential unavailable in Git Credential Manager' });
         const r = await fetch(`https://api.github.com/repos/${repo}/issues/${Number(body.number)}`, {
           method: 'PATCH',
-          headers: { ...headers, 'Content-Type': 'application/json' },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'User-Agent': 'GameTracker-Admin',
+            'Content-Type': 'application/json'
+          },
           body: JSON.stringify({ state: 'closed' })
         });
         if (!r.ok) return sendJson(res, r.status, { ok: false, error: `GitHub API returned ${r.status}` });

@@ -17,6 +17,7 @@ export const DEFAULT_CONFIG = {
   vaultRepo: '',
   livePageUrl: '',
   commentsRepo: '',
+  hiddenCommentIds: [],
   customScanDirs: [],
   ignoredProcesses: [
     'explorer.exe', 'svchost.exe', 'dwm.exe', 'csrss.exe', 'smss.exe',

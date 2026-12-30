@@ -660,12 +660,17 @@ ${renderCards(bySection('planned'))}
 <form id="site-comment-form" style="margin-bottom:1rem">
 <div class="gh-composer-grid">
 <input type="text" id="sc-name" class="suggest-input" placeholder="Your Name *" maxlength="60" required />
-<input type="text" id="sc-game" class="suggest-input" placeholder="Suggest a Game (optional, e.g. Hades II)" maxlength="100" />
+<div class="sc-picker-wrap">
+<input type="text" id="sc-game-search" class="suggest-input" placeholder="Select a game from dropdown (optional)..." autocomplete="off" />
+<input type="hidden" id="sc-game-id" value="" />
+<div id="sc-game-dropdown" class="sc-game-dropdown" role="listbox" aria-label="Game dropdown"></div>
 </div>
+</div>
+<div id="sc-selected-game" class="sc-selected-game" style="display:none"></div>
 <input type="text" id="sc-website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;width:1px;height:1px" aria-hidden="true" />
-<textarea id="sc-message" class="suggest-input" rows="2" placeholder="Write your comment or tell me why I should play this game..." maxlength="1000" style="margin-bottom:0.6rem;resize:vertical"></textarea>
+<textarea id="sc-message" class="suggest-input" rows="2" placeholder="Write your comment *" maxlength="600" required style="margin-bottom:0.6rem;resize:vertical"></textarea>
 <div class="suggest-actions" style="margin-bottom:0">
-<button type="submit" id="sc-submit-btn" class="suggest-btn">💬 Post Comment / Suggest Game</button>
+<button type="submit" id="sc-submit-btn" class="suggest-btn">Post Comment</button>
 <span id="sc-status" class="gh-composer-status"></span>
 </div>
 </form>

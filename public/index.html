@@ -168,6 +168,7 @@
       <button id="scanBtn">Scan PC Games</button>
       <button id="addBtn">+ Find / Add Any Game</button>
       <button id="broadcastBtn">📢 Broadcast on Site</button>
+      <button id="deleteBroadcastBtn" class="danger" style="display:none" onclick="deleteAnnouncement()">🗑 Delete Announcement</button>
       <button id="pullBtn">Pull from Vercel/GitHub</button>
       <button id="syncBtn" class="primary">2-Way Sync &amp; Push</button>
       <button id="settingsBtn">⚙ Settings</button>
@@ -175,6 +176,20 @@
       <a class="btn btn-star" href="https://github.com/revws/GameTracker" target="_blank" rel="noopener">⭐ Star on GitHub</a>
     </div>
   </header>
+
+  <div id="activeBroadcastBar" class="now-playing" style="display:none;border-color:rgba(245,158,11,0.45);background:linear-gradient(135deg,rgba(245,158,11,0.16),rgba(59,149,227,0.12))">
+    <div class="np-left">
+      <span>📢</span>
+      <div>
+        <div id="abText" style="font-weight:700"></div>
+        <div id="abMeta" style="font-size:0.8rem;color:var(--muted)">Live site announcement banner</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button onclick="document.getElementById('broadcastBtn').click()">Edit</button>
+      <button class="danger" onclick="deleteAnnouncement()">🗑 Delete Announcement</button>
+    </div>
+  </div>
 
   <div id="nowPlaying" class="now-playing idle">
     <div class="np-left">
@@ -283,7 +298,7 @@
       </select>
     </div>
     <div class="modal-foot">
-      <button type="button" id="bClear" class="danger" style="margin-right:auto">Clear Broadcast</button>
+      <button type="button" id="bClear" class="danger" style="margin-right:auto">🗑 Delete Announcement</button>
       <button type="button" id="bCancel">Cancel</button>
       <button type="submit" class="primary">Publish Broadcast</button>
     </div>
@@ -382,6 +397,17 @@ function render() {
   document.getElementById('viewGridBtn').classList.toggle('active', viewMode === 'grid');
   document.getElementById('viewListBtn').classList.toggle('active', viewMode === 'list');
 
+  const abBar = document.getElementById('activeBroadcastBar');
+  const delBtn = document.getElementById('deleteBroadcastBtn');
+  if (state.broadcast?.active && state.broadcast?.message) {
+    abBar.style.display = 'flex';
+    delBtn.style.display = 'inline-block';
+    document.getElementById('abText').textContent = state.broadcast.message;
+  } else {
+    abBar.style.display = 'none';
+    delBtn.style.display = 'none';
+  }
+
   const np = document.getElementById('nowPlaying');
   const npTitle = document.getElementById('npTitle');
   const npSub = document.getElementById('npSub');
@@ -451,27 +477,34 @@ function render() {
           </div>`;
         }).join('') : '<p style="color:var(--muted)">No open game suggestions yet.</p>'}
       </div>
-      <h3 style="margin:0 0 0.75rem">💬 Site Comments &amp; Game Suggestions (${comments.length})</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:0 0 0.75rem;flex-wrap:wrap;gap:0.5rem">
+        <h3 style="margin:0">💬 Site Comments &amp; Game Suggestions (${comments.length})</h3>
+        ${comments.length ? `<button class="danger" onclick="deleteAllSiteComments()">🗑 Delete All Comments</button>` : ''}
+      </div>
       <div class="list-view">
         ${comments.length ? comments.map(c => {
           const raw = String(c.body || '').replace(/\r/g, '');
           const nameM = raw.match(/^\*\*Name:\*\*\s*(.+)$/im);
           const gameM = raw.match(/^\*\*Suggested Game:\*\*\s*(.+)$/im);
+          const appM = raw.match(/^\*\*AppID:\*\*\s*(\d+)$/im);
+          const thumbM = raw.match(/^\*\*Thumbnail:\*\*\s*(https:\/\/[^\s]+)$/im);
+          const siteM = raw.match(/^\*\*Site:\*\*\s*(.+)$/im);
           const displayName = nameM ? nameM[1].trim() : ('@' + (c.user?.login || 'user'));
           const suggestedTitle = gameM ? gameM[1].trim() : '';
-          const cleanBody = raw.replace(/^\*\*(Name|Suggested Game):\*\*.*$/gim, '').trim();
+          const appId = appM ? Number(appM[1]) : 0;
+          const thumbUrl = thumbM ? thumbM[1].trim() : (appId ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg` : '');
+          const cleanBody = raw.replace(/^\*\*(Site|Name|Suggested Game|AppID|Thumbnail):\*\*.*$/gim, '').trim();
           return `
           <div class="list-row">
-            ${c.user?.avatar_url ? `<img src="${esc(c.user.avatar_url)}" width="36" height="36" style="border-radius:50%" />` : ''}
+            ${thumbUrl ? `<img src="${esc(thumbUrl)}" width="92" height="43" style="border-radius:6px;object-fit:cover;flex-shrink:0" />` : (c.user?.avatar_url ? `<img src="${esc(c.user.avatar_url)}" width="36" height="36" style="border-radius:50%" />` : '')}
             <div class="list-info">
-              <div class="card-title">${esc(displayName)} ${suggestedTitle ? `<span class="pill rating">🎮 ${esc(suggestedTitle)}</span>` : ''}</div>
+              <div class="card-title">${esc(displayName)} ${suggestedTitle ? `<span class="pill rating">${esc(suggestedTitle)}</span>` : ''} ${siteM ? `<span class="pill">${esc(siteM[1].trim())}</span>` : ''}</div>
               ${cleanBody ? `<div class="note">${esc(cleanBody.slice(0, 240))}</div>` : ''}
               <div class="exe-list">${new Date(c.created_at).toLocaleString()}</div>
             </div>
             <div class="list-actions">
-              ${suggestedTitle ? `<button class="primary" onclick="quickAddSuggested('${esc(suggestedTitle)}')">+ Add Game</button>` : ''}
-              <a class="btn" href="${esc(c.html_url)}" target="_blank" rel="noopener">View ↗</a>
-              <button class="danger" onclick="moderateGitHub('comment', ${c.id})">Delete Comment</button>
+              ${suggestedTitle ? `<button class="primary" onclick="quickAddCommentGame(${appId}, '${esc(suggestedTitle)}', '${esc(thumbUrl)}')">+ Add Game</button>` : ''}
+              <button class="danger" onclick="moderateGitHub('comment', ${c.id})">🗑 Delete Comment</button>
             </div>
           </div>`;
         }).join('') : '<p style="color:var(--muted)">No site comments or game suggestions yet.</p>'}
@@ -540,6 +573,39 @@ window.quickAddSuggested = title => {
   document.getElementById('addBtn').click();
   document.getElementById('globalSearchInput').value = title;
   runGlobalSearch();
+};
+window.quickAddCommentGame = async (appId, title, thumbUrl) => {
+  if (appId > 0) {
+    await api('/api/games', {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        steamAppId: appId,
+        headerImage: thumbUrl || `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
+        storeUrl: `https://store.steampowered.com/app/${appId}/`,
+        section: 'planned',
+        status: 'PLANNED'
+      })
+    });
+    toast(`Added "${title}" to Planning to Play`);
+    refresh();
+  } else {
+    quickAddSuggested(title);
+  }
+};
+window.deleteAnnouncement = async () => {
+  toast('Deleting site announcement...');
+  const res = await api('/api/broadcast', { method: 'DELETE' });
+  toast(res.message || res.error || 'Announcement deleted');
+  refresh();
+};
+window.deleteAllSiteComments = async () => {
+  const ids = (suggestionsCache?.comments || []).map(c => c.id);
+  if (!ids.length) return;
+  toast('Deleting comments...');
+  const res = await api('/api/suggestions/moderate', { method: 'POST', body: JSON.stringify({ type: 'delete_all_comments', ids }) });
+  toast(res.message || res.error || 'Deleted');
+  loadSuggestions();
 };
 window.moderateGitHub = async (type, idOrNum) => {
   const payload = type === 'comment' ? { type: 'comment', id: idOrNum } : { type: 'issue', number: idOrNum };
