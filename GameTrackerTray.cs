@@ -140,18 +140,28 @@ namespace GameTrackerTray
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.Clear(Color.Transparent);
-                using (var bg = new SolidBrush(Color.FromArgb(19, 25, 38)))
-                using (var border = new Pen(active ? Color.FromArgb(16, 185, 129) : Color.FromArgb(59, 149, 227), 2.5f))
+                try
                 {
-                    g.FillEllipse(bg, 2, 2, 28, 28);
-                    g.DrawEllipse(border, 2, 2, 28, 28);
+                    using (var appIcon = Icon.ExtractAssociatedIcon(Application.ExecutablePath))
+                    {
+                        if (appIcon != null)
+                        {
+                            using (var srcBmp = appIcon.ToBitmap())
+                            {
+                                g.DrawImage(srcBmp, 0, 0, 32, 32);
+                            }
+                        }
+                    }
                 }
-                using (var fg = new SolidBrush(active ? Color.FromArgb(16, 185, 129) : Color.FromArgb(124, 196, 250)))
+                catch { }
+                if (active)
                 {
-                    // Gamepad / G glyph
-                    g.FillRectangle(fg, 8, 12, 16, 9);
-                    g.FillEllipse(fg, 6, 13, 8, 10);
-                    g.FillEllipse(fg, 18, 13, 8, 10);
+                    using (var dotBg = new SolidBrush(Color.FromArgb(11, 15, 23)))
+                    using (var dotFg = new SolidBrush(Color.FromArgb(16, 185, 129)))
+                    {
+                        g.FillEllipse(dotBg, 19, 19, 12, 12);
+                        g.FillEllipse(dotFg, 21, 21, 8, 8);
+                    }
                 }
                 return Icon.FromHandle(bmp.GetHicon());
             }

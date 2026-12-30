@@ -22,9 +22,8 @@ $buildDir = Join-Path $andDir "build"
 if (Test-Path $buildDir) { Remove-Item $buildDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path "$buildDir\res_flat","$buildDir\gen","$buildDir\classes","$buildDir\dex","release" | Out-Null
 
-Write-Host "1. Generating launcher icons..."
-& node "$andDir\gen_icons.mjs"
-if ($LASTEXITCODE -ne 0) { throw "Icon gen failed" }
+Write-Host "1. Verifying Android launcher icon assets..."
+if (-not (Test-Path "$andDir\res\mipmap-xxxhdpi\ic_launcher.png")) { throw "Missing Android launcher icons in android\res" }
 
 Write-Host "2. Compiling resources with aapt2..."
 & $aapt2 compile --dir "$andDir\res" -o "$buildDir\res.zip"

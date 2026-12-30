@@ -453,21 +453,31 @@ TocOpen: false
 }
 .vault-view-toggle {
   display: inline-flex;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 8px;
-  overflow: hidden;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  box-sizing: border-box;
 }
 .vault-view-toggle button {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.35rem;
-  background: rgba(255, 255, 255, 0.04);
+  margin: 0;
+  height: 32px;
+  background: transparent;
   color: inherit;
   border: 0;
-  padding: 0.38rem 0.78rem;
+  border-radius: 999px;
+  padding: 0 0.85rem;
   font-size: 0.8rem;
   font-weight: 600;
+  line-height: 1;
   cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
 }
 .vault-view-toggle button svg {
   display: block;

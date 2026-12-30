@@ -40,6 +40,7 @@ namespace GameTrackerSetup
             BackColor = Color.FromArgb(11, 15, 23);
             ForeColor = Color.FromArgb(241, 245, 249);
             Font = new Font("Segoe UI", 9.5f);
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
             var title = new Label
             {

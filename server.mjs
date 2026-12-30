@@ -230,6 +230,15 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === 'GET' && p === '/assets/icon-512.png') {
+      const iconPath = path.join(BASE_DIR, 'assets', 'icon-512.png');
+      if (fs.existsSync(iconPath)) {
+        res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+        res.end(fs.readFileSync(iconPath));
+        return;
+      }
+    }
+
     if (req.method === 'GET' && p === '/api/search') {
       const q = (url.searchParams.get('q') || '').trim();
       if (!q) return sendJson(res, 200, { ok: true, results: [] });
